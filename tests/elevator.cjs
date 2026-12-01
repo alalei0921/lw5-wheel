@@ -14,10 +14,23 @@ test.after(async () => { await browser.close(); });
 
 async function setup(options = {}) {
   const context = await browser.newContext({ viewport:options.viewport || {width:390,height:844}, isMobile:true, hasTouch:true, serviceWorkers:'block', reducedMotion:options.reducedMotion || 'reduce' });
-  const requests = [], errors = [];
+  const requests = [], errors = [], handoffs = [], pings = [];
+  const appOrigin = options.appOrigin || origin;
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
-    if (url.origin !== origin) {
+    if (options.shipping && ['5damidemac-mini.local','192.168.1.136','192.168.1.105'].includes(url.hostname)) {
+      assert.equal(req.method(), 'GET');
+      if (url.pathname === '/api/ping') {
+        pings.push(url.origin);
+        if (options.ping) return options.ping(route, url);
+        return route.abort();
+      }
+      assert.equal(url.pathname, '/elevator');
+      assert(req.isNavigationRequest());
+      handoffs.push({ origin: url.origin, referer: await req.headerValue('referer') });
+      return route.fulfill({contentType:'text/html',body:'<title>Mock home</title>'});
+    }
+    if (url.origin !== appOrigin) {
       assert.equal(url.hostname, 'cdn.jsdelivr.net', 'All real device/network access is forbidden in this test');
       return route.fulfill({ contentType:'text/javascript', body:'' });
     }
@@ -29,7 +42,7 @@ async function setup(options = {}) {
       if (url.pathname.endsWith('/capabilities')) return route.fulfill({json:ready});
       return route.fulfill({status:202,json:{protocol:1,mode:'simulation',requestId:input?.requestId || url.pathname.split('/').at(-1),status:'accepted',receipt:{id:'SIM-RECEIPT',acceptedAt:new Date().toISOString()}}});
     }
-    if (!options.disabled && url.pathname === '/shared/elevator-config-v1.js') return route.fulfill({ contentType:'text/javascript', body:'window.LW5_ELEVATOR_CONFIG = ' + JSON.stringify({apiBase:options.apiBase || '/api/elevator/', mode: options.mode || 'simulation'}) });
+    if (!options.shipping && url.pathname === '/shared/elevator-config-v1.js') return route.fulfill({ contentType:'text/javascript', body:'window.LW5_ELEVATOR_CONFIG = ' + JSON.stringify(options.disabled ? {mode:'real', apiBase:null} : {apiBase:options.apiBase || '/api/elevator/', mode: options.mode || 'simulation'}) });
     if (options.noDepthScene && url.pathname === '/shared/scene-depth-v1.js') return route.fulfill({status:503,body:''});
     if (options.noLightAtlas && url.pathname === '/shared/particle-light-v1.js') return route.fulfill({status:503,body:''});
     const file = path.join(root, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
@@ -40,9 +53,9 @@ async function setup(options = {}) {
   if (options.init) await context.addInitScript(options.init);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(origin + '/?visual-test=1', {waitUntil:'domcontentloaded'});
+  await page.goto(appOrigin + '/?visual-test=1', {waitUntil:'domcontentloaded'});
   await page.waitForFunction(() => !!window.LW5_ELEVATOR_CONFIG);
-  return {context,page,requests,errors};
+  return {context,page,requests,errors,handoffs,pings};
 }
 async function open(page) { await page.locator('#elevatorLaunch').click(); }
 async function state(page, value) {
@@ -61,7 +74,7 @@ const reply = (status, extra = {}) => async (route, url, input) => {
   return route.fulfill({status:extra.http || 200,json:{protocol:1,mode:'simulation',requestId:input?.requestId || url.pathname.split('/').at(-1),status,...extra}});
 };
 
-test('default shipping config is unconfigured and makes zero API requests', async () => {
+test('unconfigured direct adapter makes zero API requests', async () => {
   const s = await setup({disabled:true});
   await open(s.page); await state(s.page, 'not_configured');
   assert.equal(s.requests.length, 0);
@@ -69,6 +82,76 @@ test('default shipping config is unconfigured and makes zero API requests', asyn
   assert.match(await s.page.locator('#elevatorSimulation').innerText(), /动画预览/);
   await s.page.locator('#elevatorClose').click();
   assert.equal(await s.page.evaluate(() => document.activeElement.id), 'elevatorLaunch');
+  await finish(s);
+});
+
+test('one pocket click opens only the discovered bridge with a fresh intent and the app origin', async () => {
+  const s = await setup({shipping:true, ping:(route, url) => url.hostname === '192.168.1.105'
+    ? route.fulfill({json:{ok:true, service:'lw5-local-control'},headers:{'Access-Control-Allow-Origin':'*'}}) : route.abort()});
+  assert.equal(s.pings.length, 0);
+  await open(s.page);
+  await s.page.waitForURL('http://192.168.1.105:8788/elevator#*');
+  assert.match(new URL(s.page.url()).hash, /^#start=\d{13}-[0-9a-f-]{36}$/);
+  assert.deepEqual(s.handoffs, [{origin:'http://192.168.1.105:8788', referer:origin + '/'}]);
+  assert.equal(s.requests.length, 0);
+  await finish(s);
+});
+
+test('failed discovery stays in preview until a fresh manual click opens the known home bridge', async () => {
+  const appOrigin = 'https://alalei0921.github.io';
+  const s = await setup({shipping:true, appOrigin});
+  await open(s.page); await state(s.page, 'preview');
+  assert.equal(s.handoffs.length, 0);
+  await s.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await s.page.locator('#elevatorPreviewToggle').click(); await state(s.page,'preview_paused');
+  assert.equal(s.handoffs.length, 0);
+  const link = s.page.locator('#elevatorHomeLink');
+  assert.equal(await link.getAttribute('referrerpolicy'), 'origin');
+  await link.click();
+  await s.page.waitForURL('http://192.168.1.136:8788/elevator#*');
+  assert.match(new URL(s.page.url()).hash, /^#start=\d{13}-[0-9a-f-]{36}$/);
+  assert.deepEqual(s.handoffs, [{origin:'http://192.168.1.136:8788', referer:appOrigin + '/'}]);
+  assert.equal(s.requests.length, 0);
+  await finish(s);
+});
+
+test('shipping offline click only plays the cached preview and coming online never replays it', async () => {
+  const s = await setup({shipping:true, init:() => Object.defineProperty(navigator, 'onLine', {value:false, configurable:true})});
+  await open(s.page); await state(s.page,'preview');
+  assert(await s.page.locator('#elevatorHomeLink').isHidden());
+  await s.page.evaluate(() => {
+    Object.defineProperty(navigator,'onLine',{value:true, configurable:true});
+    window.dispatchEvent(new Event('online'));
+  });
+  assert(await s.page.locator('#elevatorHomeLink').isVisible());
+  assert.deepEqual(s.pings, []); assert.deepEqual(s.handoffs, []); assert.deepEqual(s.requests, []);
+  await finish(s);
+});
+
+test('closing the pocket during discovery cancels even a late successful bridge response', async () => {
+  let release, pingStarted;
+  const gate = new Promise(resolve => { release = resolve; });
+  const pending = new Promise(resolve => { pingStarted = resolve; });
+  const s = await setup({shipping:true, ping:async route => {
+    pingStarted();
+    await gate;
+    await route.fulfill({json:{ok:true,service:'lw5-local-control'},headers:{'Access-Control-Allow-Origin':'*'}});
+  }});
+  await open(s.page); await pending;
+  await s.page.locator('#elevatorClose').click(); release();
+  await s.page.waitForLoadState('networkidle');
+  assert.equal(new URL(s.page.url()).origin, origin);
+  assert.deepEqual(s.handoffs, []); assert.deepEqual(s.requests, []);
+  await finish(s);
+});
+
+test('panel button submission is labelled sent without inventing an elevator receipt', async () => {
+  const s=await setup({api:reply('submitted', {commandSent:true})});
+  await open(s.page); await state(s.page,'submitted');
+  assert.match(await s.page.locator('#elevatorTitle').innerText(), /已向中控发送/);
+  assert.match(await s.page.locator('#elevatorDetail').innerText(), /11 楼/);
+  assert(await s.page.locator('#elevatorAction').isDisabled());
+  assert.match(posts(s)[0].input.requestId, /^\d{13}-[0-9a-f-]{36}$/);
   await finish(s);
 });
 

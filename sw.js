@@ -1,4 +1,4 @@
-const CACHE = 'lw5-home-v92-nebula-grains';
+const CACHE = 'lw5-home-v93-elevator-11';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
