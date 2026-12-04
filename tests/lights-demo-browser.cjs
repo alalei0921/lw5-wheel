@@ -58,6 +58,15 @@ test('preview plays the code-rendered timeline, holds nine and supports replay',
       assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), String(level));
       assert.equal(await page.locator('#universe').getAttribute('data-completed'), String(level));
     }
+    // Both gas layers must start clean even when playback seeks backwards.
+    assert.equal(await page.evaluate(() => {
+      const canvas = document.querySelector('#universe canvas');
+      window.blackholeDemo.seek(4.55);
+      const before = canvas.toDataURL();
+      window.blackholeDemo.seek(12);
+      window.blackholeDemo.seek(4.55);
+      return canvas.toDataURL() === before;
+    }), true);
     await page.evaluate(() => window.blackholeDemo.seek(15.95));
     await page.getByRole('button', { name: '继续' }).click();
     await page.getByRole('button', { name: '重播' }).waitFor();

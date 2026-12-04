@@ -872,7 +872,7 @@ void main(){
  gl_FragColor=vec4(clamp(colour/(w+dot(weights,vec4(1.))),0.,1.),1.);
 }`;
 
-  function create(host, { timeline = false, renderer, pixelBudget } = {}) {
+  function create(host, { timeline = false, readback = timeline, renderer, pixelBudget } = {}) {
     if (!host || typeof host.append !== 'function') throw new TypeError('A universe host is required');
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
@@ -884,7 +884,7 @@ void main(){
     function compatibility(reason) {
       canvas.remove();host.dataset.rendererReason=reason;host.dataset.renderer='compatibility';
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
-      const visual=createFallback(host, undefined, timeline);
+      const visual=createFallback(host, undefined, timeline, readback);
       return Object.freeze({update:visual.update,renderAt:visual.renderAt,destroy(){
         visual.destroy();if(!hadClass)host.classList.remove('lights-universe');
         delete host.dataset.renderer;delete host.dataset.rendererReason;
@@ -1175,7 +1175,7 @@ void main(){
     function lost(event){
       event.preventDefault();contextLost=true;stop();canvas.style.visibility='hidden';
       if(!fallback){try{
-        fallback=createFallback(host,state,timeline);
+        fallback=createFallback(host,state,timeline,readback);
         host.dataset.renderer='compatibility';
         if(timeline) fallback.renderAt(timelineSeconds,state.completed);
       }catch{}}
@@ -1207,26 +1207,24 @@ void main(){
     return Object.freeze({update,renderAt,destroy});
   }
 
-  function createFallback(host, initialState, timeline = false) {
+  function createFallback(host, initialState, timeline = false, readback = timeline) {
     if (!host || typeof host.append !== 'function') throw new TypeError('A universe host is required');
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true'); canvas.dataset.layer = 'space-compatibility';
     const hadClass = host.classList.contains('lights-universe');
     host.classList.add('lights-universe'); host.append(canvas);
     const software = host.dataset.rendererReason === 'software';
-    // Keep all paint surfaces on the CPU together. Mixing GPU-backed cloud
-    // buffers with a software canvas makes each blend transfer raster data.
-    // A seekable presentation must resolve identical splats after export or
-    // readback. Pin that path too: some browsers migrate a canvas to CPU
-    // raster after its first capture, changing sprite interpolation mid-loop.
-    const surfaceOptions = software || timeline ? { willReadFrequently: true } : {};
-    // Density and scattering tolerate a coarse grid. Resolve the field onto
-    // the presentation canvas between depth layers; stars and event-horizon
-    // edges are painted directly into the device-resolution buffer.
-    const volume = document.createElement('canvas');
-    const gas = volume.getContext('2d', surfaceOptions);
+    // Export callers can pin a readback-friendly raster surface. The on-screen
+    // preview only presents frames, so let the browser accelerate its Canvas 2D.
+    const surfaceOptions = { willReadFrequently: software || readback };
+    // The horizon sits between two layers of gas. Separate surfaces let the
+    // browser finish compositing the rear layer while we draw the front.
+    const rearVolume = document.createElement('canvas');
+    const frontVolume = document.createElement('canvas');
+    const rearGas = rearVolume.getContext('2d', surfaceOptions);
+    const frontGas = frontVolume.getContext('2d', surfaceOptions);
     const display = canvas.getContext('2d', { alpha: false, ...surfaceOptions });
-    let ctx = gas, displayScale = 1;
+    let ctx = rearGas, displayScale = 1;
     const pixelBudget = software ? 215000 : 1000000;
     const frameInterval = software ? 55 : 30;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1260,32 +1258,46 @@ void main(){
       return noise(x, y) * .52 + noise(x * 2.03 + 7.3, y * 2.03 + 17.1) * .27 +
         noise(x * 4.11 + 19.7, y * 4.11 + 3.1) * .14 + noise(x * 8.29 + 1.8, y * 8.29 + 29.6) * .07;
     }
-    function cloudMap(hot) {
-      const size = software ? 256 : 384;
-      const map = document.createElement('canvas'); map.width = map.height = size;
-      const painter = map.getContext('2d', surfaceOptions); if (!painter) return map;
-      const data = painter.createImageData(size, size);
+    // Both palettes use the same density, surface normals and lighting.
+    function texturePair(size, writePixels) {
+      const maps = Array.from({ length: 2 }, () => {
+        const map = document.createElement('canvas'); map.width = map.height = size;
+        return map;
+      });
+      const painters = maps.map(map => map.getContext('2d', surfaceOptions));
+      const painter = painters[0] || painters[1];
+      if (painter) {
+        const images = maps.map(() => painter.createImageData(size, size));
+        writePixels(size, images[0].data, images[1].data, Boolean(painters[1]));
+        painters.forEach((context, i) => context?.putImageData(images[i], 0, 0));
+      }
+      return maps;
+    }
+    function cloudMap(size, copper, hot) {
       for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
         const px = (x + .5) * 2 / size - 1, py = (y + .5) * 2 / size - 1, r = Math.hypot(px, py);
         if (r > 1 || r < .40) continue;
-        const angle = Math.atan2(py, px) + 1.8 * Math.log(r + .12);
+        const azimuth = Math.atan2(py, px), angle = azimuth + 1.8 * Math.log(r + .12);
         const sx = Math.cos(angle) * r, sy = Math.sin(angle) * r;
         const body = fbm(sx * 8.3 + 23, sy * 8.3 + 11);
         const creases = noise(sx * 36 + body * 3, sy * 36 + body * 3);
         const band = Math.exp(-Math.pow((r - .58) / .23, 2)) + .40 * Math.exp(-Math.pow((r - .84) / .10, 2));
         const edge = smooth((r - .40) / .055) * smooth((1 - r) / .13);
         const density = clamp((body - .25) * 2.25) * band * edge;
-        const filament = Math.pow(.5 + .5 * Math.sin(r * 68 - Math.atan2(py, px) * 3 + body * 4), 9);
+        const filament = Math.pow(.5 + .5 * Math.sin(r * 68 - azimuth * 3 + body * 4), 9);
         const ridge = clamp((body - .27) * 1.7 + (creases - .5) * .15 + filament * .11);
         const offset = (y * size + x) * 4;
-        data.data[offset] = hot ? 214 + ridge * 41 : 37 + ridge * 95;
-        data.data[offset + 1] = hot ? 123 + ridge * 119 : 26 + ridge * 64;
-        data.data[offset + 2] = hot ? 98 + ridge * 126 : 44 + ridge * 66;
-        data.data[offset + 3] = clamp(density * (hot ? .78 : .87)) * 255;
+        copper[offset] = 37 + ridge * 95;
+        copper[offset + 1] = 26 + ridge * 64;
+        copper[offset + 2] = 44 + ridge * 66;
+        copper[offset + 3] = clamp(density * .87) * 255;
+        hot[offset] = 214 + ridge * 41;
+        hot[offset + 1] = 123 + ridge * 119;
+        hot[offset + 2] = 98 + ridge * 126;
+        hot[offset + 3] = clamp(density * .78) * 255;
       }
-      painter.putImageData(data, 0, 0); return map;
     }
-    const copperCloud = cloudMap(false), hotCloud = cloudMap(true);
+    const [copperCloud, hotCloud] = texturePair(software ? 256 : 384, cloudMap);
     const streams = Array.from({ length: 84 }, (_, i) => ({ near: i % 4 !== 0,
       angle: i % 4 !== 0 ? .27 + random() * 2.35 : Math.PI + .27 + random() * 2.35,
       phase: random(), spread: random(), lift: (random() - .5) * .12, strength: .45 + random() * .55 }));
@@ -1338,10 +1350,7 @@ void main(){
     }
 
     const crestDust = [[], [], []];
-    function puffMap(hot, variant) {
-      const size = software ? 128 : 192, map = document.createElement('canvas'); map.width = map.height = size;
-      const painter = map.getContext('2d', surfaceOptions); if (!painter) return map;
-      const data = painter.createImageData(size, size);
+    function puffMap(variant, size, shadow, hot, hasHot) {
       // Rounded overlapping lobes describe a solid cloud surface; fine noise
       // only wrinkles that surface, rather than punching holes through it.
       const lobes = [
@@ -1373,27 +1382,34 @@ void main(){
         const light = clamp(.17 - nx * .36 - ny * .61 + nz * .50 + (n - .5) * .43 + relief);
         const crest = smooth((light - .31) / .58), white = smooth((light - .52) / .33);
         const alpha = edge * (.94 + (n - .5) * .10), j = (y * size + x) * 4;
-        data.data[j] = hot ? 237 + white * 18 : 6 + light * 39;
-        data.data[j + 1] = hot ? 138 + white * 108 : 9 + light * 48;
-        data.data[j + 2] = hot ? 112 + white * 125 : 21 + light * 60;
-        data.data[j + 3] = alpha * (hot ? crest : 1) * 255;
+        shadow[j] = 6 + light * 39;
+        shadow[j + 1] = 9 + light * 48;
+        shadow[j + 2] = 21 + light * 60;
+        shadow[j + 3] = alpha * 255;
+        hot[j] = 237 + white * 18;
+        hot[j + 1] = 138 + white * 108;
+        hot[j + 2] = 112 + white * 125;
+        hot[j + 3] = alpha * crest * 255;
       }
-      if (hot) {
+      if (hasHot) {
         // Lift fine grains from the actual sunlit cloud surface. Sampling the
         // computed light field keeps stars out of its hollow, shadowed gaps.
         for (let i = 0; i < 260; i++) {
           const x = random(), y = random();
           const j = (Math.floor(y * size) * size + Math.floor(x * size)) * 4;
-          const light = data.data[j + 3] / 255;
+          const light = hot[j + 3] / 255;
           if (light > .36 && random() < light) crestDust[variant].push({ x, y, light, phase: random(), size: random() });
         }
       }
-      painter.putImageData(data, 0, 0); return map;
     }
-    const shadowPuffs = [0, 1, 2].map(i => puffMap(false, i)), lightPuffs = [0, 1, 2].map(i => puffMap(true, i));
+    const shadowPuffs = [], lightPuffs = [];
+    for (let variant = 0; variant < 3; variant++) {
+      const [shadow, light] = texturePair(software ? 128 : 192, puffMap.bind(null, variant));
+      shadowPuffs.push(shadow); lightPuffs.push(light);
+    }
 
     function visible() {
-      if (destroyed || !display || !gas || document.hidden || !intersecting || !host.isConnected || !width || !height) return false;
+      if (destroyed || !display || !rearGas || !frontGas || document.hidden || !intersecting || !host.isConnected || !width || !height) return false;
       const dialog = host.closest('dialog');
       if ((dialog && !dialog.open) || host.closest('[hidden]') || !host.getClientRects().length) return false;
       const style = getComputedStyle(host);
@@ -1423,7 +1439,7 @@ void main(){
       const rect = host.getBoundingClientRect(); width = rect.width; height = rect.height;
       dpr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / Math.max(1, width * height)));
       displayScale = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(3500000 / Math.max(1, width * height)));
-      for (const [surface, scale] of [[volume, dpr], [canvas, displayScale]]) {
+      for (const [surface, scale] of [[rearVolume, dpr], [frontVolume, dpr], [canvas, displayScale]]) {
         const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
         if (surface.width !== w || surface.height !== h) { surface.width = w; surface.height = h; lastPaint = -Infinity; }
       }
@@ -1522,9 +1538,11 @@ void main(){
       }
       display.restore();
     }
-    function resolveVolume() {
-      display.drawImage(volume, 0, 0, width, height);
-      gas.save(); gas.resetTransform(); gas.clearRect(0, 0, volume.width, volume.height); gas.restore();
+    function beginVolume(painter) {
+      ctx = painter;
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     function orbitalDust(radius, phase, energy, near) {
       ctx.globalCompositeOperation = 'screen';
@@ -1633,23 +1651,42 @@ void main(){
       return { x: a.x * q ** 3 + 3 * b.x * q * q * p + 3 * c.x * q * p * p + d.x * p ** 3,
         y: a.y * q ** 3 + 3 * b.y * q * q * p + 3 * c.y * q * p * p + d.y * p ** 3 };
     }
-    function streamVolume(radius, cx, cy, time, energy, near) {
+    function streamBands(radius, cx, cy, time) {
       const a = { x: width * .78, y: height * .69 };
       const d = { x: cx + radius * .128, y: cy + radius * .241 };
       const b = { x: a.x - width * .13, y: a.y - height * .022 };
       const c = { x: d.x + width * .12, y: d.y + height * .23 };
-      ctx.save(); ctx.globalCompositeOperation = 'screen';
-      for (let band = 12; band >= 1; band -= 1) {
-        const edge = [];
-        for (let i = 0; i <= 36; i += 1) {
-          const p = i / 36, at = bezier(a, b, c, d, p);
-          const ahead = bezier(a, b, c, d, Math.min(1, p + .008));
-          const behind = bezier(a, b, c, d, Math.max(0, p - .008));
-          const tx = ahead.x - behind.x, ty = ahead.y - behind.y, length = Math.max(1, Math.hypot(tx, ty));
-          const taper = Math.sin(Math.PI * p) ** .38;
-          const size = radius * (.39 - p * .19) * (band / 6) * taper * (1 + .035 * Math.sin(p * 9 + time * TAU / 16));
-          edge.push({ x: at.x, y: at.y, nx: -ty / length * size, ny: tx / length * size });
+      // Both depth passes use the same twelve outlines along one centreline.
+      const edge = [];
+      for (let i = 0; i <= 36; i++) {
+        const p = i / 36, at = bezier(a, b, c, d, p);
+        const ahead = bezier(a, b, c, d, Math.min(1, p + .008));
+        const behind = bezier(a, b, c, d, Math.max(0, p - .008));
+        const tx = ahead.x - behind.x, ty = ahead.y - behind.y, length = Math.max(1, Math.hypot(tx, ty));
+        const taper = Math.sin(Math.PI * p) ** .38;
+        const size = radius * (.39 - p * .19) * taper * (1 + .035 * Math.sin(p * 9 + time * TAU / 16));
+        edge.push({ x: at.x, y: at.y, nx: -ty / length * size, ny: tx / length * size });
+      }
+      const bands = [];
+      for (let band = 12; band >= 1; band--) {
+        const path = new Path2D(), scale = band / 6;
+        for (let i = 0; i < edge.length; i++) {
+          const { x, y, nx, ny } = edge[i];
+          if (i) path.lineTo(x + nx * scale, y + ny * scale);
+          else path.moveTo(x + nx * scale, y + ny * scale);
         }
+        for (let i = edge.length - 1; i >= 0; i--) {
+          const { x, y, nx, ny } = edge[i];
+          path.lineTo(x - nx * scale, y - ny * scale);
+        }
+        path.closePath();
+        bands.push(path);
+      }
+      return { a, d, bands };
+    }
+    function streamVolume({ a, d, bands }, energy, near) {
+      ctx.save(); ctx.globalCompositeOperation = 'screen';
+      for (let band = 12; band >= 1; band--) {
         const strength = (.012 + energy * energy) * (.014 + (12 - band) * .002) * (near ? 1 : .45);
         const colour = ctx.createLinearGradient(a.x, a.y, d.x, d.y);
         colour.addColorStop(0, 'rgba(255,243,219,0)');
@@ -1657,10 +1694,8 @@ void main(){
         colour.addColorStop(.45, 'rgba(229,142,124,' + strength + ')');
         colour.addColorStop(.88, 'rgba(255,234,205,' + strength * 1.4 + ')');
         colour.addColorStop(1, 'rgba(255,234,205,0)');
-        ctx.fillStyle = colour; ctx.beginPath();
-        edge.forEach((point, i) => { if (i) ctx.lineTo(point.x + point.nx, point.y + point.ny); else ctx.moveTo(point.x + point.nx, point.y + point.ny); });
-        for (let i = edge.length - 1; i >= 0; i -= 1) ctx.lineTo(edge[i].x - edge[i].nx, edge[i].y - edge[i].ny);
-        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = colour;
+        ctx.fill(bands[12 - band]);
       }
       ctx.restore();
     }
@@ -1724,7 +1759,7 @@ void main(){
       }
       ctx.restore();
     }
-    function capturedFlow(radius, cx, cy, time, energy, near) {
+    function capturePath(radius, cx, cy, time) {
       const angle = .72, join = .57, turn = Math.cos(TILT), slope = Math.sin(TILT);
       const transform = (x, y) => ({ x: cx + x * turn - y * slope, y: cy + x * slope + y * turn });
       const end = transform(Math.cos(angle) * radius * 1.17, Math.sin(angle) * radius * 1.055);
@@ -1756,8 +1791,20 @@ void main(){
       }
       const head = (time / 16 * 2 + .08) % 1, firstP = Math.max(0, head - .16), lastP = Math.min(1, head + .035);
       const from = byDistance(firstP), to = byDistance(lastP), leading = byDistance(head);
+      const paths = [new Path2D(), new Path2D()];
+      let previousHalf;
+      for (let i = 0; i <= 48; i++) {
+        const at = byDistance(firstP + (lastP - firstP) * i / 48);
+        const half = Number(at.near);
+        if (half === previousHalf) paths[half].lineTo(at.x, at.y);
+        else paths[half].moveTo(at.x, at.y);
+        previousHalf = half;
+      }
       const envelope = smooth(head / .10) * smooth((1 - head) / .22);
-      const alpha = envelope * (.012 + energy * .70), thickness = radius * (.019 + leading.spread * .095);
+      return { from, to, paths, envelope, thickness: radius * (.019 + leading.spread * .095) };
+    }
+    function capturedFlow({ from, to, paths, envelope, thickness }, energy, near) {
+      const alpha = envelope * (.012 + energy * .70);
       ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (let halo = 3; halo >= 1; halo -= 1) {
         const strength = alpha * (halo === 1 ? .80 : halo === 2 ? .20 : .065);
@@ -1768,14 +1815,7 @@ void main(){
         colour.addColorStop(.80, 'rgba(' + tint + ',' + strength + ')');
         colour.addColorStop(1, 'rgba(' + tint + ',0)');
         ctx.strokeStyle = colour; ctx.lineWidth = thickness * (halo === 3 ? 5 : halo === 2 ? 2.7 : 1);
-        ctx.beginPath(); let drawing = false;
-        for (let i = 0; i <= 48; i += 1) {
-          const at = byDistance(firstP + (lastP - firstP) * i / 48);
-          if (at.near !== near) { drawing = false; continue; }
-          if (drawing) ctx.lineTo(at.x, at.y); else ctx.moveTo(at.x, at.y);
-          drawing = true;
-        }
-        ctx.stroke();
+        ctx.stroke(paths[Number(near)]);
       }
       ctx.restore();
     }
@@ -1820,7 +1860,7 @@ void main(){
       ctx.restore();
     }
     function paint(time) {
-      if (!display || !gas || !width || !height || destroyed) return;
+      if (!display || !rearGas || !frontGas || !width || !height || destroyed) return;
       if (!timeline && !motion.matches && lastMotionTime) orbitTime += Math.max(0, (time - lastMotionTime) / 1000);
       lastMotionTime = time; lastPaint = time;
       paintedLevel = state.completed; paintedStatus = state.status; paintedReduced = motion.matches;
@@ -1836,9 +1876,9 @@ void main(){
       }
       const t = motion.matches ? 3.5 : (timeline ? elapsed : orbitTime) % 16, theta = t * TAU / 16, energy = progress(time);
       const radius = Math.min(height * .19, width * .22) * (1 + .009 * Math.sin(theta)), cx = width * (.47 + .004 * Math.cos(theta)), cy = height * (.38 + .004 * Math.sin(theta));
-      ctx = gas;
+      beginVolume(rearGas);
       display.setTransform(displayScale, 0, 0, displayScale, 0, 0);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = '#04060b'; ctx.fillRect(0, 0, width, height);
       for (const star of stars) {
         let x = star.x * width, y = star.y * height;
@@ -1854,13 +1894,15 @@ void main(){
       cloudSea(t, energy, false);
       radial(width * .78, height * .685, 0, Math.min(width * .38, height * .27),
         [[0, 'rgba(255,227,198,' + (.008 + energy * .42) + ')'], [.28, 'rgba(211,145,111,' + (.004 + energy * .16) + ')'], [1, 'rgba(100,59,45,0)']]);
-      streamVolume(radius, cx, cy, t, energy, false);
+      const stream = streamBands(radius, cx, cy, t);
+      const capture = capturePath(radius, cx, cy, t);
+      streamVolume(stream, energy, false);
       infall(radius, cx, cy, t, energy, false);
-      capturedFlow(radius, cx, cy, t, energy, false);
+      capturedFlow(capture, energy, false);
       ctx.save(); ctx.translate(cx, cy);
       diskHalf(radius, t, energy, false);
       ctx.restore();
-      resolveVolume();
+      display.drawImage(rearVolume, 0, 0, width, height);
       drawGrains();
       // Resolve all rear particles first. The native-resolution horizon then
       // occludes them, while the front of the disc can still cross its face.
@@ -1868,15 +1910,15 @@ void main(){
       ctx.save(); ctx.translate(cx, cy); lensArc(radius, t, energy);
       ctx.fillStyle = '#010204'; ctx.beginPath(); ctx.arc(0, 0, radius, 0, TAU); ctx.fill();
       ctx.restore();
-      ctx = gas;
+      beginVolume(frontGas);
       ctx.save(); ctx.translate(cx, cy); diskHalf(radius, t, energy, true);
       ctx.restore();
-      streamVolume(radius, cx, cy, t, energy, true);
+      streamVolume(stream, energy, true);
       infall(radius, cx, cy, t, energy, true);
-      capturedFlow(radius, cx, cy, t, energy, true);
+      capturedFlow(capture, energy, true);
       radial(cx + radius * .128, cy + radius * .241, 0, radius * .22, [[0, 'rgba(255,247,223,' + energy * .40 + ')'], [.28, 'rgba(247,181,144,' + energy * .14 + ')'], [1, 'rgba(130,70,50,0)']]);
       radial(width * .78, height * .69, 0, width * .145, [[0, 'rgba(255,247,225,' + energy * .48 + ')'], [.24, 'rgba(255,208,169,' + energy * .19 + ')'], [1, 'rgba(147,78,52,0)']]);
-      resolveVolume();
+      display.drawImage(frontVolume, 0, 0, width, height);
       drawGrains();
       ctx = display;
       cloudSea(t, energy, true);
@@ -1938,7 +1980,7 @@ void main(){
       canvas.remove();
       for (const texture of [copperCloud, hotCloud, ...shadowPuffs, ...lightPuffs]) texture.width = texture.height = 0;
       if (!hadClass) host.classList.remove('lights-universe');
-      volume.width = volume.height = atlas.width = atlas.height = 0;
+      for (const surface of [rearVolume, frontVolume, atlas]) surface.width = surface.height = 0;
       delete host.dataset.phase; delete host.dataset.completed;
     }
     document.addEventListener('visibilitychange', reconcile);

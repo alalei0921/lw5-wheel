@@ -50,7 +50,7 @@
       <a class="credits" href="../licenses/blackhole-MIT.txt" aria-label="制作署名" title="制作署名"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.3"/></svg></a>
     </footer>
   </main>
-  <script src="../shared/lights-on-universe.js?scene=94"></script>
+  <script src="../shared/lights-on-universe.js?scene=95"></script>
   <script>
     (() => {
       'use strict';
@@ -64,15 +64,22 @@
       const error = document.getElementById('error');
       const motion = matchMedia('(prefers-reduced-motion: reduce)');
       let scene, frame = null, playing = false, startedAt = 0;
+      let canvasPlayback = false, lastDrawTime = -Infinity;
       let seconds = 0, completed = 0, lastFrame = -1;
 
       function draw(time, force = false) {
         seconds = Math.max(0, Math.min(duration, time));
         const next = Math.min(9, Math.floor(seconds));
         const index = motion.matches ? next : Math.floor(seconds * 24);
-        if (force || index !== lastFrame) {
+        // Allow 3 ms of display-clock jitter at the 30 fps boundary. A late
+        // callback paints the current time without squeezing in a catch-up frame.
+        const due = canvasPlayback && !motion.matches
+          ? seconds - lastDrawTime >= 1 / 30 - .003
+          : index !== lastFrame;
+        if (force || due || next !== completed || seconds === duration) {
           scene?.renderAt(seconds, next, playing);
           lastFrame = index;
+          lastDrawTime = seconds;
         }
         if (next !== completed) {
           completed = next;
@@ -105,7 +112,10 @@
 
       function createScene() {
         try {
-          scene = window.LW5LightsUniverse.create(host, { timeline: true });
+          scene = window.LW5LightsUniverse.create(host, { timeline: true, readback: false });
+          // Thirty evenly spaced samples fit both 60 Hz and 120 Hz touch displays.
+          const reason = host.dataset.rendererReason;
+          canvasPlayback = reason === 'selected' || reason === 'touch';
           draw(seconds, true);
         } catch {
           scene?.destroy();
