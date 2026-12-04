@@ -12,7 +12,7 @@ test.before(async () => { browser = await chromium.launch({ headless: true }); }
 test.after(() => browser?.close());
 
 async function openDemo(reducedMotion = 'no-preference') {
-  const context = await browser.newContext({ viewport: { width: 300, height: 480 }, reducedMotion, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 300, height: 480 }, hasTouch: true, reducedMotion, serviceWorkers: 'block' });
   const assets = {
     '/smart-home/lights-demo.html': 'text/html',
     '/shared/lights-on-universe.js': 'text/javascript',
@@ -27,17 +27,21 @@ async function openDemo(reducedMotion = 'no-preference') {
     }
     return route.fulfill({ contentType: assets[url.pathname], body: await fs.readFile(path.join(root, url.pathname)) });
   });
-  // Run the real 2D renderer here; the universe suite exercises WebGL separately.
+  // Touch devices must reach Canvas directly even when WebGL could be created.
   await context.addInitScript(() => {
+    window.webglRequests = 0;
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return type.includes('webgl') ? null : original.call(this, type, ...args);
+      if (type.includes('webgl')) window.webglRequests++;
+      return original.call(this, type, ...args);
     };
   });
   const page = await context.newPage();
   page.on('pageerror', err => errors.push(err.message));
   await page.goto(origin + '/smart-home/lights-demo.html');
   await page.locator('#universe canvas').waitFor();
+  assert.equal(await page.locator('#universe').getAttribute('data-renderer-reason'), 'touch');
+  assert.equal(await page.evaluate(() => window.webglRequests), 0);
   assert.equal(await page.locator('video,img').count(), 0);
   return { context, page, errors };
 }

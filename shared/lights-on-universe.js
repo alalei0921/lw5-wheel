@@ -881,7 +881,6 @@ void main(){
     host.classList.add('lights-universe');
     host.append(canvas);
     let gl;
-    try { gl = canvas.getContext('webgl', { alpha:false, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:true, powerPreference:'default' }); } catch {}
     function compatibility(reason) {
       canvas.remove();host.dataset.rendererReason=reason;host.dataset.renderer='compatibility';
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -891,12 +890,18 @@ void main(){
         delete host.dataset.renderer;delete host.dataset.rendererReason;
       }});
     }
+    const selectedRenderer = renderer || host.dataset.sceneRenderer || new URLSearchParams(location.search).get('sceneRenderer');
+    if (selectedRenderer === 'canvas') return compatibility('selected');
+    // Keep the silver rim and layered clouds on touchscreens in both orientations.
+    if (!selectedRenderer && (navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches)) {
+      return compatibility('touch');
+    }
+    try { gl = canvas.getContext('webgl', { alpha:false, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:true, powerPreference:'default' }); } catch {}
     if (!gl) return compatibility('unavailable');
     // A software rasterizer stalls input on the volumetric ray march. The
     // Canvas renderer animates the same confirmations using cheaper geometry.
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const software = info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-    const selectedRenderer = renderer || host.dataset.sceneRenderer || new URLSearchParams(location.search).get('sceneRenderer');
     if (software && selectedRenderer !== 'webgl') return compatibility('software');
     // An offline timeline capture can request a fixed native sample budget.
     const capturePixels = timeline && Number.isFinite(pixelBudget) && pixelBudget > 0

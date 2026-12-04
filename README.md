@@ -44,7 +44,7 @@ v62 说明兼容：仅为对应默认短名称下的空说明或原“点「编�
 
 ## 实时开灯动画
 
-右下角灯泡、[开灯预览](smart-home/lights-demo.html) 和[九档调光预览](smart-home/lights-preview.html) 共用 `shared/lights-on-universe.js`。WebGL 实时绘制黑洞、云层、光流和粒子，仅支持软件光栅化或无法使用 WebGL 的设备会用 Canvas 2D 绘制。实际任务根据中控确认的灯数更新，预览使用独立的 16 秒时间轴，每秒模拟点亮一盏灯。离线安装会缓存预览页面、着色器所在的脚本和样式。
+右下角灯泡、[开灯预览](smart-home/lights-demo.html) 和[九档调光预览](smart-home/lights-preview.html) 共用 `shared/lights-on-universe.js`。手机和平板默认用 Canvas 2D 绘制银白色光环和云层，横竖屏使用同一套画法。其他设备沿用自动选择。给预览地址加上 `?sceneRenderer=canvas`，可以在任意设备上指定这一画法。实际任务根据中控确认的灯数更新，预览使用独立的 16 秒时间轴，每秒模拟点亮一盏灯。离线安装会缓存预览页面、着色器所在的脚本和样式。
 
 局域网中控在启动时嵌入渲染脚本。更新该服务时，复制新版 `shared/lights-on-universe.js` 和 CSS，保留原来的任务状态订阅。如果中控同时嵌入旧影片播放器，也同步更新 `shared/lights-on-film.js`。新版播放器默认使用实时场景。
 
