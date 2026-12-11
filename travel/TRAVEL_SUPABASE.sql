@@ -44,6 +44,8 @@ on conflict (household_id) do nothing;
 
 alter table public.travel_items enable row level security;
 revoke all on public.travel_items from public, anon, authenticated;
+drop policy if exists travel_read on public.travel_items;
+drop policy if exists travel_write on public.travel_items;
 drop policy if exists travel_items_select_all on public.travel_items;
 drop policy if exists travel_items_insert_all on public.travel_items;
 drop policy if exists travel_items_update_all on public.travel_items;
