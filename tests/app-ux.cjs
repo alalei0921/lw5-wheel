@@ -121,17 +121,19 @@ test('travel transport errors never trigger delete/replace of cloud data',async(
   const {context,page}=await setup();
   await page.goto(origin+'/travel/');
   await page.evaluate(()=>{
-    window.deleteCalls=0;window.upsertCalls=0;
-    checkSupabaseReachable=async()=>true;
-    window.supabase={createClient:()=>({from:()=>({
-      upsert:async()=>{window.upsertCalls++;return {error:new Error('Failed to fetch')};},
-      delete:()=>{window.deleteCalls++;throw new Error('Must not delete');}
-    })})};
+    window.writeCalls=0;window.legacyCalls=0;
+    window.supabase={createClient:()=>({
+      auth:{getSession:async()=>({data:{session:{user:{email:'member@example.test'}}}})},
+      rpc:async name=>{
+        if(name==='lw5_read_travel')return {data:{revision:0,items:[]}};
+        window.writeCalls++;return {error:new Error('Failed to fetch')};
+      },
+      from:()=>{window.legacyCalls++;throw Error('Must not replace legacy rows');}
+    })};
   });
   await page.locator('#cloudUploadBtn').click();
-  await page.waitForFunction(()=>window.upsertCalls===1);
-  await page.waitForTimeout(1200);
-  assert.equal(await page.evaluate(()=>window.deleteCalls),0);
+  await page.waitForFunction(()=>window.writeCalls===1);
+  assert.equal(await page.evaluate(()=>window.legacyCalls),0);
   assert(await page.locator('#cloudUploadBtn').isEnabled());
   await context.close();
 });
@@ -183,8 +185,8 @@ test('nebula and loaded 3D wheel remain nonblank, fitted and interactive on phon
   for(const viewport of [{width:390,height:844},{width:1365,height:900}]){
     const {context,page,errors}=await setup({viewport});
     await page.goto(origin+'/?visual-test=1');
-    await page.locator('#sunPress.nebula-live').waitFor();
     await page.locator('#sunPress').click();
+    await page.locator('#nebulaOverlay.webgl-ready').waitFor();
     await page.locator('#nebulaOverlay.control-ready').waitFor();
     const before=await page.locator('#nebulaCanvas').screenshot();
     await page.mouse.move(viewport.width*.15,viewport.height*.48);await page.mouse.down();

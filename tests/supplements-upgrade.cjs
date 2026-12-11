@@ -5,6 +5,7 @@ const root=path.resolve(__dirname,'..'),key='lw5.supplements.v1.config',names=['
 const productNames=['DEMO 甘氨酸镁','TEST-B 鱼油（可选）','QA 蛋白粉','EXAMPLE 单方肌酸'];
 const notes=['每天 1 片，午饭时或饭后用水吞服。','周一、周四各 1 粒，午饭时或饭后；吃鱼充足可不吃。','下午约半大勺（15–16 克），用水冲；喝后反复腹泻先停。','每天 3 克（3 克量勺一平勺），下午冲服，休息日照常。'];
 const noteConfig=(list,descriptions)=>({format:'lw5-supplements',version:1,labelsVersion:2,items:list.map((name,i)=>({name,description:descriptions[i]}))});
+const currentCache = require('node:fs').readFileSync(path.join(__dirname,'../sw.js'),'utf8').match(/const CACHE = '([^']+)'/)[1];
 const date=new Date('2028-02-01T12:00:00Z');
 const config=list=>({format:'lw5-supplements',version:1,items:list.map((name,i)=>({name,description:'保留原说明 '+i}))});
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webmanifest':'application/manifest+json'};
@@ -34,7 +35,7 @@ for(const variant of [{name:'isolated PWA without browser-imported data',value:n
   const separate=await browser.newContext({serviceWorkers:'block'});const q=await separate.newPage();await q.goto(base+'?visual-test=1');await q.evaluate(k=>localStorage.setItem(k,JSON.stringify({format:'lw5-supplements',version:1,items:Array.from({length:4},(_,i)=>({name:'Other browser '+i,description:'separate'}))})),key);
   const cachedCore=await fs.readFile(path.join(root,'tests/fixtures/supplements-store-v'+legacyVersion+'.js'),'utf8');legacyVersion=null;
   assert.equal(await p.evaluate(async()=>await(await fetch('./shared/supplements-store-v1.js')).text()),cachedCore,'legacy worker still serves cached old JS before update');
-  await p.locator('#updateBtn').click();await p.waitForURL(/v=/);await p.waitForFunction(()=>window.LW5Supplements);await p.evaluate(async()=>{await navigator.serviceWorker.ready;});await p.waitForFunction(async()=>navigator.serviceWorker.controller&&(await caches.keys()).includes('lw5-home-v62-supplement-notes'));
+  await p.locator('#updateBtn').click();await p.waitForURL(/v=/);await p.waitForFunction(()=>window.LW5Supplements);await p.evaluate(async()=>{await navigator.serviceWorker.ready;});await p.waitForFunction(async name=>navigator.serviceWorker.controller&&(await caches.keys()).includes(name),currentCache);
   await p.locator('#supplementLaunch').click();assert.deepEqual(await p.locator('.supplement-name').allTextContents(),variant.expected);assert.equal(await p.locator('[role=switch]').first().getAttribute('aria-checked'),'true');assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),raw);
   assert.equal(await p.evaluate(()=>localStorage.getItem('unrelated-upgrade')),'preserve');const cacheNames=await p.evaluate(()=>caches.keys());assert(cacheNames.includes('unrelated-app-cache'));assert(!cacheNames.includes('lw5-home-v60-supplements'));assert(!cacheNames.includes('lw5-home-v61-supplement-labels'));
   assert.equal(await p.evaluate(async()=>await new Promise(ok=>{const r=indexedDB.open('lw5-island-journal',1);r.onsuccess=()=>{const db=r.result,read=db.transaction('journal').objectStore('journal').get('state');read.onsuccess=()=>{ok(read.result.synthetic);db.close()}}})),'preserve');

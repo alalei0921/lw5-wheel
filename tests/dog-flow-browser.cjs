@@ -47,9 +47,9 @@ test.before(async () => {
 });
 test.after(async()=>{await browser?.close();if(server)await new Promise(done=>server.close(done));});
 
-async function fixture() {
+async function fixture(state=fixtureState) {
   const f=createFixture();
-  const result=await f.rpc('lw5_dog_save',{p_key:keys[0],p_revision:0,p_state:fixtureState});
+  const result=await f.rpc('lw5_dog_save',{p_key:keys[0],p_revision:0,p_state:state});
   assert.equal(result.data.ok,true);
   return f;
 }
@@ -92,6 +92,89 @@ async function screenshot(p,name,full=false){
   if(!capture)return;
   await p.screenshot({path:path.join(capture,engine.name()+'-'+name+'.png'),fullPage:full,animations:'disabled'});
 }
+
+test('calendar legend matches date markers and preserves manual status across navigation and reload',async()=>{
+  const original={...fixtureState,moods:{...fixtureState.moods,[day]:'good'}};
+  const f=await fixture(original);
+  const {p,c,rpcCalls,errors}=await client(f,320,568);
+  try {
+    const recorded=dateButton(p,day), forecast=dateButton(p,future);
+    await expect(recorded).toHaveAttribute('data-kind','logged');
+    await expect(recorded).toHaveAttribute('data-tone','good');
+    await expect(forecast).toHaveAttribute('data-tone','tired');
+    await expect(p.locator('#selected-status')).toContainText('手动记录 · 好');
+    const colors=new Map();
+    for(const [tone,label] of Object.entries({tired:'疲劳',good:'好',best:'最好',grumpy:'暴躁'})){
+      const legend=p.locator('.mood-legend [data-tone="'+tone+'"]');
+      await expect(legend).toBeVisible();
+      await expect(legend).toContainText(label);
+      const color=await legend.locator('.mood-swatch').evaluate(el=>getComputedStyle(el).backgroundColor);
+      assert.notEqual(color,'rgba(0, 0, 0, 0)');
+      colors.set(tone,color);
+      await expect(p.locator('.mood-option[data-mood="'+tone+'"] i')).toHaveCSS('background-color',color);
+      const ring=p.locator('.day.is-forecast[data-tone="'+tone+'"] .day-marker').first();
+      await expect(ring).toHaveCSS('border-top-color',color);
+      await expect(ring).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      if(tone==='good') await expect(recorded.locator('.day-marker')).toHaveCSS('background-color',color);
+    }
+    assert.equal(new Set(colors.values()).size,4);
+    const greenFills=await p.locator('.day.good:not(.is-outside)').evaluateAll(days=>days.map(el=>getComputedStyle(el).backgroundColor));
+    const greenLegend=await p.locator('.mood-legend [data-tone="good"]').evaluate(el=>getComputedStyle(el).backgroundColor);
+    await expect(recorded).toHaveCSS('background-color',greenLegend);
+    assert.ok(new Set(greenFills).size > 2, 'Forecast gradually blends across several dates');
+    await expect(p.locator('.mood-legend img')).toHaveCount(4);
+    await expect(p.locator('.mood-option.good')).toHaveCSS('background-color',greenLegend);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await p.locator('#settings-btn').click();
+    for(const [tone,color] of colors){
+      await expect(p.locator('.dg-bar [data-tone="'+tone+'"]')).toHaveCSS('background-color',color);
+    }
+    await p.locator('dialog .dg-x').click();
+
+    await selectDate(p,future);
+    await expect(p.locator('#selected-status')).toContainText('预计 · 疲劳');
+    await p.locator('#next-month').click();
+    await p.locator('#prev-month').click();
+    await p.clock.setFixedTime(new Date(future+'T04:00:00Z'));
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await expect(forecast).toHaveAttribute('aria-current','date');
+    await p.reload();
+    await p.locator('#login-key').fill(keys[0]);
+    await p.locator('#login-submit').click();
+    await selectDate(p,day);
+    await expect(p.locator('#selected-status')).toContainText('手动记录 · 好');
+    await expect(recorded).toHaveAttribute('data-kind','logged');
+    assert.ok(rpcCalls.every(({op})=>['lw5_dog_read','lw5_dog_flow_read'].includes(op)));
+    assert.deepEqual((await f.rpc('lw5_dog_read',{p_key:keys[0]})).data.state,original);
+    assert.deepEqual(errors,[]);
+  }finally{await c.close();}
+});
+
+test('a dispute can be marked and removed without rewriting any old calendar field',async()=>{
+  const old=structuredClone(fixtureState);
+  delete old.periodEpisodes;
+  old.notes={[day]:'fixture note'};
+  const f=await fixture(old);
+  await f.save(day,0,'medium');
+  const a=await client(f,390,844), b=await client(f,320,568,1);
+  try {
+    const toggle=a.p.locator('#dispute-toggle');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed','true');
+    await expect(dateButton(a.p,day)).toHaveAccessibleName(/已标记纷争/);
+    assert.deepEqual((await f.rpc('lw5_dog_read',{p_key:keys[0]})).data.state,{...old,disputeDays:{[day]:true}});
+    await b.p.locator('#sync-btn').click();
+    await expect(b.p.locator('#dispute-toggle')).toHaveAttribute('aria-pressed','true');
+    await selectDate(a.p,future);
+    await expect(toggle).toBeDisabled();
+    await b.p.locator('#dispute-toggle').click();
+    await expect(b.p.locator('#dispute-toggle')).toHaveAttribute('aria-pressed','false');
+    await expect(dateButton(b.p,day)).not.toHaveAccessibleName(/已标记纷争/);
+    assert.deepEqual((await f.rpc('lw5_dog_read',{p_key:keys[0]})).data.state,old);
+    assert.equal((await f.read(day)).data.flow,'medium');
+  } finally {await a.c.close();await b.c.close();}
+});
+
 for(const [width,height] of [[320,568],[375,812],[390,844],[430,932],[1280,900]]){
   test('home → chosen day → confirmed amount at '+width+'px', async()=>{
     const f=await fixture(), {p,c,rpcCalls,errors}=await client(f,width,height);

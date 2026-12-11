@@ -15,3 +15,5 @@ dialog .eyebrow,.art-badge,.menu-footnote{display:none}
 @media(prefers-reduced-motion:reduce){.room-controls{transition:none}}
 .loading-mark{align-content:center;gap:20px;padding:24px;text-align:center;letter-spacing:0}
 .loading-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+
+.room-controls{max-width:calc(100% - 16px);width:max-content}.room-controls>div{flex-wrap:wrap;gap:6px}.room-controls p{white-space:normal}

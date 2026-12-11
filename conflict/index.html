@@ -127,6 +127,7 @@
       font-size:13px;
       color:#999;
     }
+    [data-snapshot], .answer-card p {white-space:pre-wrap;overflow-wrap:anywhere}
     .answer-card p{
       margin:4px 0;
       font-size:14px;
@@ -459,7 +460,7 @@
         </div>
         <div id="cooloffInputs" style="display:none">
           <div class="input-group">
-            <label>冷静期结束时间（精确到小时）</label>
+            <label for="cooloffEndTime">冷静期结束时间（精确到小时）</label>
             <input type="datetime-local" id="cooloffEndTime" style="width:100%;padding:12px 14px;border:1px solid #e8e8e8;border-radius:12px;font-size:15px;background:#fafafa;">
           </div>
           <div class="input-group">
@@ -469,6 +470,7 @@
               <button id="cooloffTerminate5" class="btn" style="margin:0;flex:1;padding:12px;background:#999;color:#fff;font-size:14px" onclick="setTerminator('5')">5</button>
             </div>
           </div>
+          <p id="cooloffError" role="alert" style="color:#954528"></p>
         </div>
       </div>
 
@@ -477,6 +479,46 @@
       <button class="btn btn-secondary" style="margin-top:12px;background:linear-gradient(135deg,#8e9eab,#eef2f3)" onclick="goHome()">🏠 返回主菜单</button>
     </div>
   </div>
+
+  <template id="snapshot-template">
+<div id="snapshot-modal" style="position:fixed;inset:0;background:linear-gradient(rgba(255,255,255,0.15),rgba(255,255,255,0.2)),url('./bg-snapshot.jpg') center/cover no-repeat;z-index:999;display:flex;align-items:center;justify-content:center;padding:20px;">
+  <div style="background:rgba(255,255,255,0.65);backdrop-filter:blur(2px);border-radius:20px;padding:24px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.1);border:1px solid rgba(255,255,255,0.5);">
+    <h2 style="text-align:center;color:#d46a8e;margin:0 0 10px;font-size:24px;font-weight:700;" data-snapshot="title"></h2>
+    <div id="snapshotEmotion" style="text-align:center;font-size:14px;color:#888;margin-bottom:12px;" data-snapshot="emotion"></div>
+    <div data-snapshot="cooloff" hidden style="text-align:center;font-size:13px;color:#708090;margin-bottom:16px;padding:8px;background:#f5f5f5;border-radius:8px;"></div>
+
+    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
+      <div style="color:#666;font-size:12px;margin-bottom:4px;">🎯 我的核心诉求</div>
+      <div style="color:#222;font-size:15px;font-weight:500;" data-snapshot="myDemand"></div>
+    </div>
+
+    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
+      <div style="color:#666;font-size:12px;margin-bottom:4px;">🎯 我认为Ta的核心诉求</div>
+      <div style="color:#222;font-size:15px;font-weight:500;" data-snapshot="theirDemand"></div>
+    </div>
+
+    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
+      <div style="color:#666;font-size:12px;margin-bottom:4px;">😰 我的深层恐惧</div>
+      <div style="color:#222;font-size:15px;font-weight:500;" data-snapshot="myFear"></div>
+    </div>
+
+    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
+      <div style="color:#666;font-size:12px;margin-bottom:4px;">💝 我愿意为Ta做的改变</div>
+      <div style="color:#222;font-size:15px;font-weight:500;" data-snapshot="theirAction"></div>
+      <div style="color:#888;font-size:12px;margin-top:4px;" data-snapshot="theirDuration"></div>
+    </div>
+
+    <div style="margin-bottom:16px;">
+      <div style="color:#666;font-size:12px;margin-bottom:4px;">💖 Ta想对我说的话</div>
+      <div style="color:#c94a7a;font-weight:600;font-size:15px;" data-snapshot="myFeedback"></div>
+    </div>
+
+    <div style="text-align:center;color:#ccc;font-size:11px;margin-top:16px;" data-snapshot="created"></div>
+
+    <button onclick="this.closest('#snapshot-modal').remove()" style="display:block;width:100%;padding:14px;margin-top:16px;border:none;border-radius:12px;background:#f0f0f0;color:#666;font-size:15px;font-weight:600;">关 闭</button>
+  </div>
+</div>
+  </template>
 
   <script>
     let currentPage = 1;
@@ -516,9 +558,9 @@
       
       // 展示答案 - 去答案展示页时
       if (page === 4) {
-        document.getElementById('displayMyDemand').innerHTML = getMyDemandText();
-        document.getElementById('displayTheirDemand').innerHTML = getTheirDemandText();
-        document.getElementById('displayMyFear').innerHTML = getMyFearText();
+        document.getElementById('displayMyDemand').textContent = answerText(data.myDemand);
+        document.getElementById('displayTheirDemand').textContent = answerText(data.theirDemand);
+        document.getElementById('displayMyFear').textContent = answerText(data.myFear);
       }
       
       // 验证 - 去爱的反馈页时验证行动
@@ -586,21 +628,12 @@
       // 冷静期
       data.cooloffStatus = cooloffStatus;
       data.cooloffEndTime = document.getElementById('cooloffEndTime').value;
-      data.cooloffTerminator = data.cooloffTerminator || '';
     }
     
-    function getMyDemandText() {
-      return data.myDemand.length ? data.myDemand.map((t,i) => (i+1) + '. ' + t).join('<br>') : '（未填写）';
+    function answerText(answers) {
+      return answers.length ? answers.map((text, index) => (index + 1) + '. ' + text).join('\n') : '（未填写）';
     }
-    
-    function getTheirDemandText() {
-      return data.theirDemand.length ? data.theirDemand.map((t,i) => (i+1) + '. ' + t).join('<br>') : '（未填写）';
-    }
-    
-    function getMyFearText() {
-      return data.myFear.length ? data.myFear.map((t,i) => (i+1) + '. ' + t).join('<br>') : '（未填写）';
-    }
-    
+
     // 冷静期相关函数
     let cooloffStatus = null; // null=未选择, 'yes'=需要, 'no'=不需要
     
@@ -610,6 +643,7 @@
     }
     
     function setCooloffYes() {
+      document.getElementById('cooloffError').textContent = '';
       cooloffStatus = 'yes';
       document.getElementById('cooloffYesBtn').style.background = '#4CAF50';
       document.getElementById('cooloffNoBtn').style.background = '#999';
@@ -617,6 +651,7 @@
     }
     
     function setCooloffNo() {
+      document.getElementById('cooloffError').textContent = '';
       cooloffStatus = 'no';
       document.getElementById('cooloffYesBtn').style.background = '#999';
       document.getElementById('cooloffNoBtn').style.background = '#4CAF50';
@@ -628,82 +663,49 @@
     }
     
     function setTerminator(name) {
+      document.getElementById('cooloffError').textContent = '';
       data.cooloffTerminator = name;
       document.getElementById('cooloffTerminateLW').style.background = name === 'LW' ? '#4CAF50' : '#999';
       document.getElementById('cooloffTerminate5').style.background = name === '5' ? '#4CAF50' : '#999';
     }
     
-    function getCooloffText() {
-      const status = cooloffStatus || data.cooloffStatus;
-      const endTime = document.getElementById('cooloffEndTime').value || data.cooloffEndTime;
-      const terminator = data.cooloffTerminator || data.cooloffTerminator;
-      
-      if (status === 'yes') {
-        if (endTime && terminator) {
-          const formattedTime = new Date(endTime).toLocaleString('zh-CN', {year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
-          return `✅ 需要冷静期，截止到 ${formattedTime}，由 ${terminator} 终止`;
-        }
-      } else if (status === 'no') {
-        return '❌ 不需要冷静期';
-      }
-      return '';
-    }
-    
     function generateSnapshot() {
       saveCurrentPage();
-      
-      // 在当前页面显示快照
-      const today = new Date().toLocaleDateString('zh-CN', {month:'numeric', day:'numeric'});
-      const snapshotHtml = `
-<div id="snapshot-modal" style="position:fixed;inset:0;background:linear-gradient(rgba(255,255,255,0.15),rgba(255,255,255,0.2)),url('./bg-snapshot.jpg') center/cover no-repeat;z-index:999;display:flex;align-items:center;justify-content:center;padding:20px;">
-  <div style="background:rgba(255,255,255,0.65);backdrop-filter:blur(2px);border-radius:20px;padding:24px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.1);border:1px solid rgba(255,255,255,0.5);">
-    <h2 style="text-align:center;color:#d46a8e;margin:0 0 10px;font-size:24px;font-weight:700;">📸 快照 ${today}</h2>
-    <div id="snapshotEmotion" style="text-align:center;font-size:14px;color:#888;margin-bottom:12px;">情绪温度：${document.getElementById('emotionScore')?.value || 5}分</div>
-    ${getCooloffText() ? `<div style="text-align:center;font-size:13px;color:#708090;margin-bottom:16px;padding:8px;background:#f5f5f5;border-radius:8px;">🖨️ ${getCooloffText()}</div>` : ''}
-    
-    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
-      <div style="color:#666;font-size:12px;margin-bottom:4px;">🎯 我的核心诉求</div>
-      <div style="color:#222;font-size:15px;font-weight:500;">${getMyDemandText()}</div>
-    </div>
-    
-    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
-      <div style="color:#666;font-size:12px;margin-bottom:4px;">🎯 我认为Ta的核心诉求</div>
-      <div style="color:#222;font-size:15px;font-weight:500;">${getTheirDemandText()}</div>
-    </div>
-    
-    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
-      <div style="color:#666;font-size:12px;margin-bottom:4px;">😰 我的深层恐惧</div>
-      <div style="color:#222;font-size:15px;font-weight:500;">${getMyFearText()}</div>
-    </div>
-    
-    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed #eee;">
-      <div style="color:#666;font-size:12px;margin-bottom:4px;">💝 我愿意为Ta做的改变</div>
-      <div style="color:#222;font-size:15px;font-weight:500;">${data.theirAction || '（未填写）'}</div>
-      <div style="color:#888;font-size:12px;margin-top:4px;">⏱️ 承诺时长：${data.theirDuration || '（未填写）'}</div>
-    </div>
-    
-    <div style="margin-bottom:16px;">
-      <div style="color:#666;font-size:12px;margin-bottom:4px;">💖 Ta想对我说的话</div>
-      <div style="color:#c94a7a;font-weight:600;font-size:15px;">${data.myFeedback || '（未填写）'}</div>
-    </div>
-    
-    <div style="text-align:center;color:#ccc;font-size:11px;margin-top:16px;">
-      生成于 ${new Date().toLocaleString('zh-CN')}
-    </div>
-    
-    <button onclick="this.closest('#snapshot-modal').remove()" style="display:block;width:100%;padding:14px;margin-top:16px;border:none;border-radius:12px;background:#f0f0f0;color:#666;font-size:15px;font-weight:600;">关 闭</button>
-  </div>
-</div>
-      `;
-      
-      // 移除之前的modal
-      const old = document.getElementById('snapshot-modal');
-      if (old) old.remove();
-      
-      // 添加新的modal
-      document.body.insertAdjacentHTML('beforeend', snapshotHtml);
+      const now = new Date();
+      let cooloffText = '';
+      if (data.cooloffStatus === 'yes') {
+        if (!data.cooloffEndTime || !data.cooloffTerminator) {
+          document.getElementById('cooloffPanel').style.display = 'block';
+          document.getElementById('cooloffError').textContent = data.cooloffEndTime ? '请选择冷静期终止人。' : '请填写冷静期结束时间。';
+          document.getElementById(data.cooloffEndTime ? 'cooloffTerminateLW' : 'cooloffEndTime').focus();
+          return;
+        }
+        const end = new Date(data.cooloffEndTime).toLocaleString('zh-CN', { year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
+        cooloffText = '🖨️ ✅ 需要冷静期，截止到 ' + end + '，由 ' + data.cooloffTerminator + ' 终止';
+      } else if (data.cooloffStatus === 'no') {
+        cooloffText = '🖨️ ❌ 不需要冷静期';
+      }
+      const snapshot = document.getElementById('snapshot-template').content.cloneNode(true);
+      const values = {
+        title: '📸 快照 ' + now.toLocaleDateString('zh-CN', { month:'numeric', day:'numeric' }),
+        emotion: '情绪温度：' + (document.getElementById('emotionScore')?.value || 5) + '分',
+        cooloff: cooloffText,
+        myDemand: answerText(data.myDemand),
+        theirDemand: answerText(data.theirDemand),
+        myFear: answerText(data.myFear),
+        theirAction: data.theirAction || '（未填写）',
+        theirDuration: '⏱️ 承诺时长：' + (data.theirDuration || '（未填写）'),
+        myFeedback: data.myFeedback || '（未填写）',
+        created: '生成于 ' + now.toLocaleString('zh-CN')
+      };
+      for (const field of snapshot.querySelectorAll('[data-snapshot]')) {
+        field.textContent = values[field.dataset.snapshot];
+      }
+      snapshot.querySelector('[data-snapshot="cooloff"]').hidden = !cooloffText;
+      document.getElementById('snapshot-modal')?.remove();
+      document.body.append(snapshot);
     }
-    
+
     function goHome() {
       if (window.parent !== window) window.parent.postMessage({type:'lw5-close-tool'}, location.origin);
       else location.href = '../';

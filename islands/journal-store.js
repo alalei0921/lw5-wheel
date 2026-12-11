@@ -4,7 +4,7 @@ export const dimensions = ['景色', '交通便利程度', '美食', '服务', '
 export const BACKUP_VERSION = 2;
 export const MIGRATION_BACKUP_KEY = 'pre-3d-v1-backup';
 const DATABASE = 'lw5-island-journal', STORE = 'journal', STATE_KEY = 'state';
-const FORMAT = 'lw5-island-journal', MAX_IMPORT_RECORDS = 2000;
+const FORMAT = 'lw5-island-journal';
 let databasePromise;
 
 const failure = (code, message) => Object.assign(new Error(message), { code });
@@ -183,7 +183,7 @@ export async function restore(expectedRevision, records) {
 export function parseBackup(text) {
   const backup = JSON.parse(text);
   if (!backup || backup.format !== FORMAT || ![1, 2].includes(backup.version) ||
-      !Array.isArray(backup.records) || backup.records.length > MAX_IMPORT_RECORDS) {
+      !Array.isArray(backup.records)) {
     throw failure('INVALID_BACKUP', '不支持的备份格式');
   }
   // Keep all v57 subject-ID shapes. Only the rating range differs by version.
@@ -206,23 +206,23 @@ function comparable(record) {
 export function merge(local, incoming) {
   validateRecords(local);
   validateRecords(incoming);
-  const result = copy(local), imported = copy(incoming), ids = new Set(result.map(record => record.id));
+  const result = copy(local), imported = copy(incoming), byId = new Map(result.map(record => [record.id, record]));
   for (const record of imported) {
-    const old = result.find(item => item.id === record.id);
+    const old = byId.get(record.id);
     if (!old) {
       result.push({ ...record, importedAt: new Date().toISOString() });
-      ids.add(record.id);
+      byId.set(record.id, result.at(-1));
     } else if (comparable(old) !== comparable(record) &&
                !result.some(item => item.conflictOf === record.id && comparable(item) === comparable(record))) {
       let id;
       for (let attempts = 0; attempts < 100; attempts++) {
         id = crypto.randomUUID();
-        if (!ids.has(id)) break;
+        if (!byId.has(id)) break;
         id = undefined;
       }
       if (!id) throw failure('UUID_COLLISION', '无法生成唯一冲突副本标识，未修改本地记录。');
-      ids.add(id);
       result.push({ ...record, id, conflictOf: record.id, importedAt: new Date().toISOString() });
+      byId.set(id, result.at(-1));
     }
   }
   return result;

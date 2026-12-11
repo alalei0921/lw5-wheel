@@ -200,8 +200,33 @@ async function flowSnapshot(date: string, directory: string) {
   return { date, revision, flow: state.flow };
 }
 
+async function readFlowRange(start: string, through: string): Promise<Response> {
+  if (through < start || start.slice(0, 7) !== through.slice(0, 7)) throw new ClientError(400, "22023");
+  const month = start.slice(0, 7);
+  const listed = await storage("/object/list/" + BUCKET, "POST", {
+    prefix: "flow-days/", search: month, sortBy: { column: "name", order: "asc" }, limit: 100, offset: 0,
+  });
+  if (!listed.ok) throw new Error("Calendar unavailable");
+  const entries = await listed.json();
+  if (!Array.isArray(entries) || entries.length > 31 ||
+      entries.some(row => typeof row?.name !== "string" || !row.name.startsWith(month + "-") ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(row.name))) throw new Error("Incomplete flow index");
+  const dates: string[] = entries.map(row => row.name).filter(date => start <= date && date <= through);
+  const rows = [];
+  for (let offset = 0; offset < dates.length; offset += 4) {
+    const group = await Promise.all(dates.slice(offset, offset + 4).map(date => flowSnapshot(date, "flow-days/" + date)));
+    rows.push(...group.filter(row => row.flow !== null));
+  }
+  return reply(200, { start, through, rows });
+}
+
 async function handleFlow(data: Record<string, unknown>, write: boolean): Promise<Response> {
   const date = flowDate(data.p_date, data.p_offset_minutes);
+  if (!write && data.p_through !== undefined) {
+    const through = flowDate(data.p_through, data.p_offset_minutes);
+    await ensurePrivate();
+    return await readFlowRange(date, through);
+  }
   const value = data.p_flow, expected = data.p_revision;
   if (write && (typeof expected !== "number" || !Number.isInteger(expected) || expected < 0 ||
       expected >= 2147483647 || !isAmount(value))) throw new ClientError(400, "22023");

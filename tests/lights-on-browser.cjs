@@ -153,12 +153,17 @@ test('offline clicks create no request or ID; a network drop cancels the pending
   } finally {await s.context.close();}
 });
 
-test('failed HTTPS discovery still uses same-window known fallback, without claiming lights are on',async()=>{
+test('failed HTTPS discovery stays on home and exposes a manual connection',async()=>{
   const s=await setup({https:true,winner:null});
   try {
     await s.page.goto(s.base+'/?visual-test=1');
     await s.page.locator('#lightsOnLaunch').click();
-    await s.page.waitForURL('http://192.168.1.136:8788/lights-on#start=*');
+    await s.page.locator('#lightsOnHelp').waitFor({state:'visible'});
+    assert.equal(s.navigations.length,0);
+    assert.match(await s.page.locator('#lightsOnTitle').innerText(),/未连接/);
+    const link = s.page.locator('#lightsOnLinks a').first();
+    const target = await link.getAttribute('href');
+    await Promise.all([s.page.waitForURL(new URL(target).href), link.click()]);
     assert.equal(s.navigations.length,1);
     assert.equal(s.pings.length,3);
     assert.equal(s.context.pages().length,1);

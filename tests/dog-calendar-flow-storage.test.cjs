@@ -81,3 +81,21 @@ test('unverified writes, failed readback and a public bucket never return a save
   assert.deepEqual(await f.save(first, 0, 'medium'), { status: 503, data: { code: 'calendar_unavailable' } });
   assert.deepEqual((await f.read(first, keys[1])).data, { revision: 1, date: first, flow: 'medium' });
 });
+
+test('monthly flow reads include leap day and leave original calendar and revision files intact', async () => {
+  const f = createFixture();
+  for (const [date, flow] of [['2024-02-01', 'light'], ['2024-02-16', 'medium'], ['2024-02-29', 'heavy'], ['2024-03-01','light']]) {
+    assert.equal((await f.save(date, 0, flow)).data.ok, true);
+  }
+  await f.save('2024-02-16', 1, null);
+  const original = [...f.files];
+  const read = (from, to) => f.rpc('lw5_dog_flow_read', {p_key: keys[0], p_date: from, p_through: to});
+  assert.deepEqual((await read('2024-02-02','2024-02-29')).data, {
+    start:'2024-02-02', through:'2024-02-29', rows:[{date:'2024-02-29',revision:1,flow:'heavy'}]
+  });
+  assert.equal((await read('2024-02-29','2024-03-01')).status, 400);
+  assert.equal((await read('2024-02-10','2024-02-09')).status, 400);
+  f.controls.nextDownloadError = true;
+  assert.equal((await read('2024-02-01','2024-02-29')).status, 503);
+  assert.deepEqual([...f.files], original);
+});

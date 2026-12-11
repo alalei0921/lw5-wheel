@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
-import {segments,TAU} from './wheel-core.js';
+import {TAU,makeWheelTexture} from './wheel-core.js';
+export {makeWheelTexture} from './wheel-core.js';
 import {annularSurface,BOWL_PROFILE,CONE_PROFILE,BALL_RADIUS} from './physics.js';
 import {DEFAULT_PITCH,dragView,dragRoomView,roomCameraView,frontYaw} from './view-core.js';
 import {SpatialRoom,salonCamera,TABLE_SCALE,TABLE_POSITION,SALON_GROUND} from './spatial-room.js';
@@ -8,12 +9,6 @@ function woodTexture(){
  const c=document.createElement('canvas');c.width=c.height=1024;const ctx=c.getContext('2d');ctx.fillStyle='#493527';ctx.fillRect(0,0,1024,1024);
  for(let y=0;y<1024;y++){const grain=Math.sin(y*.17+Math.sin(y*.019)*7)+Math.sin(y*1.6)*.28;ctx.strokeStyle=`rgba(${grain>0?'139,102,67':'14,8,4'},${.025+Math.abs(grain)*.035})`;ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=1024;x+=8){const yy=y+Math.sin(x*.007+y*.011)*10+Math.sin(x*.021)*2;x?ctx.lineTo(x,yy):ctx.moveTo(x,yy)}ctx.stroke()}
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
-}
-export function makeWheelTexture(size=2048){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const c=canvas.getContext('2d'),r=size/2;c.translate(r,r);
- segments.forEach((seg,i)=>{const a=i/19*TAU-Math.PI/2,b=a+TAU/19;const gold=seg.tier==='gold';c.beginPath();c.arc(0,0,r,a,b);c.arc(0,0,r*(1.72/2.43),b,a,true);c.closePath();const g=c.createRadialGradient(0,0,r*.7,0,0,r);g.addColorStop(0,gold?'#6e4c25':i%2?'#123e3c':'#28382e');g.addColorStop(1,gold?'#c4934b':i%2?'#2c695e':'#4a5f46');c.fillStyle=g;c.fill();
- c.save();c.rotate((i+.5)/19*TAU);c.translate(0,-r*(2.075/2.43));c.rotate(Math.PI);c.fillStyle=gold?'#fff0c4':'#e6ecd0';c.font=`600 ${size*.035}px "PingFang SC","Microsoft YaHei",sans-serif`;c.textAlign='center';c.textBaseline='middle';const chars=Array.from(seg.label.replace('➕','+')),lines=[];for(let k=0;k<chars.length;k+=2)lines.push(chars.slice(k,k+2).join(''));lines.forEach((line,j)=>c.fillText(line,0,(j-(lines.length-1)/2)*size*.038));c.restore();
- });return canvas;
 }
 export class WheelScene {
  constructor(host,{reduced=false,onStart=()=>{},onEnter=()=>{},onArrive=()=>{}}={}){
@@ -149,8 +144,8 @@ export class WheelScene {
  celebrate(gold,index){this.marker.rotation.y=index*TAU/19;this.marker.visible=true;this.marker.material.color.set(gold?0xffc66a:0x74efc8);if(this.reduced)return;const count=gold?160:100,positions=new Float32Array(count*3),vel=new Float32Array(count*3);for(let i=0;i<count;i++){const a=Math.random()*TAU,s=.5+Math.random()*2;positions.set([this.ballMesh.position.x,.3,this.ballMesh.position.z],i*3);vel.set([Math.cos(a)*s,1+Math.random()*3,Math.sin(a)*s],i*3)}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));const p=new THREE.Points(geo,new THREE.PointsMaterial({color:gold?0xffd38a:0x98ffe1,size:.07,map:this.glowTexture,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));this.rig.add(p);this.bursts.push({p,vel,age:0})}
  clearBursts(){for(const b of this.bursts){this.rig.remove(b.p);b.p.geometry.dispose();b.p.material.dispose()}this.bursts=[]}
  resize(){const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.room?.resize(w/h)}
- animate(now){this.frame=requestAnimationFrame(this.animate);if(!this.active){this.lastTime=now;return;}if(!this.spinActive&&!this.dragging&&(!this.entered||this.zoom===1)&&Math.abs(this.velocity)<.001&&now-this.lastTime<1000/30)return;const dt=Math.min((now-this.lastTime)/1000,.05);this.lastTime=now;if(!this.dragging&&!this.reduced&&!this.spinActive){this.viewYaw+=this.velocity*dt*60;this.velocity*=Math.exp(-dt*7)}const blend=this.reduced?1:1-Math.exp(-dt*10);this.cameraYaw+=(this.viewYaw-this.cameraYaw)*blend;this.cameraPitch+=(this.viewPitch-this.cameraPitch)*blend;
-  this.zoom=THREE.MathUtils.clamp(this.zoom+(this.entered?1:-1)*dt/(this.reduced?.05:1.5),0,1);
+ animate(now){this.frame=requestAnimationFrame(this.animate);if(!this.active){this.lastTime=now;return;}if(!this.spinActive&&!this.dragging&&(!this.entered||this.zoom===1)&&Math.abs(this.velocity)<.001&&now-this.lastTime<1000/30)return;const elapsed=Math.max(0,(now-this.lastTime)/1000),dt=Math.min(elapsed,.05);this.lastTime=now;if(!this.dragging&&!this.reduced&&!this.spinActive){this.viewYaw+=this.velocity*dt*60;this.velocity*=Math.exp(-dt*7)}const blend=this.reduced?1:1-Math.exp(-dt*10);this.cameraYaw+=(this.viewYaw-this.cameraYaw)*blend;this.cameraPitch+=(this.viewPitch-this.cameraPitch)*blend;
+  this.zoom=THREE.MathUtils.clamp(this.zoom+(this.entered?1:-1)*elapsed/(this.reduced?.05:1.5),0,1);
   const t=this.zoom,z=t*t*t*(t*(t*6-15)+10),aspect=this.camera.aspect;
   this.roomView.lerp(this.roomTarget,this.reduced?1:1-Math.exp(-dt*9));
   const framedDistance=aspect<1?11.8/aspect**.77:11.2,elevation=.70+this.cameraPitch;

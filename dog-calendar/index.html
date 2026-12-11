@@ -7,12 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://lrtglriomkxjxmxpzivj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="theme-color" content="#f3f1e9">
   <title>狗狗日历 · LW &amp; 5</title>
-  <link rel="stylesheet" href="style.css?v=93">
-  <script src="../shared/dog-calendar-core-v3.js?calendar=93" defer></script>
+  <link rel="stylesheet" href="style.css?v=97">
+  <script src="../shared/dog-calendar-core-v3.js?calendar=97" defer></script>
   <script src="../shared/dog-status-v1.js?v=84" defer></script>
-  <script src="manual-export.js?calendar=94" defer></script>
-  <script src="period-sharing.js?calendar=94" defer></script>
-  <script src="app.js?calendar=94" defer></script>
+  <script src="manual-export.js?calendar=97" defer></script>
+  <script src="period-sharing.js?calendar=97" defer></script>
+  <script src="app.js?calendar=97" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -69,9 +69,15 @@
           </div>
           <div id="weekdays" class="weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
           <div id="calendar-grid" class="calendar-grid" role="group" aria-label="选择日期"></div>
+          <div class="mood-legend" role="group" aria-label="状态颜色">
+            <span data-tone="tired"><img src="assets/tired.webp" alt="" width="30" height="30"><i class="mood-swatch" aria-hidden="true"></i>金黄 · 疲劳</span>
+            <span data-tone="good"><img src="assets/good.webp" alt="" width="30" height="30"><i class="mood-swatch" aria-hidden="true"></i>绿色 · 好</span>
+            <span data-tone="best"><img src="assets/best.webp" alt="" width="30" height="30"><i class="mood-swatch" aria-hidden="true"></i>玫粉 · 最好</span>
+            <span data-tone="grumpy"><img src="assets/grumpy.webp" alt="" width="30" height="30"><i class="mood-swatch" aria-hidden="true"></i>珊瑚红 · 暴躁</span>
+          </div>
           <div class="calendar-footer">
-            <div class="status-legend" aria-label="月历图例">
-              <span><i class="legend-ring"></i>预计</span><span><i class="legend-solid"></i>已记</span><span><i class="legend-start" aria-hidden="true"></i>开始日</span>
+            <div class="status-legend" role="group" aria-label="月历标记">
+              <span><i class="legend-ring" aria-hidden="true"></i>预计</span><span><i class="legend-solid" aria-hidden="true"></i>手动记录</span><span><i class="legend-start" aria-hidden="true"></i>开始日</span><span><b class="dispute-symbol" aria-hidden="true">⚑</b>纷争</span>
             </div>
             <div class="calendar-links">
               <button type="button" id="demo-note" class="quiet-action" hidden>示例预估</button>
@@ -98,6 +104,9 @@
               <button type="button" class="mood-option best" data-mood="best" aria-pressed="false"><img src="assets/best.webp" alt="" width="58" height="58"><span><i></i>最好</span></button>
               <button type="button" class="mood-option grumpy" data-mood="grumpy" aria-pressed="false"><img src="assets/grumpy.webp" alt="" width="58" height="58"><span><i></i>暴躁</span></button>
             </div>
+          </div>
+          <div class="dispute-row">
+            <button id="dispute-toggle" type="button" aria-pressed="false" aria-label="当天有纷争"><b class="dispute-symbol" aria-hidden="true">⚑</b><span id="dispute-action">标记当天有纷争</span></button>
           </div>
           <section class="flow-panel" id="flow-panel" tabindex="-1" aria-labelledby="flow-heading">
             <div class="flow-heading">

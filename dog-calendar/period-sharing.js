@@ -64,8 +64,12 @@
     boundLabel.append(bound, node('span', '经记录本人确认，所选日期之前没有填过经量。'));
     const rangeHint = node('p', '', {class:'dg-hint'});
     const consentLabel = node('label', '', {class:'share-agreement'});
+    const disputeLabel = node('label', '', {class:'share-agreement'});
+    const disputes = node('input', '', {type:'checkbox', id:'share-disputes'});
+    disputeLabel.append(disputes, node('span', '同时导出已标记的纷争日期'));
     const consent = node('input', '', {type:'checkbox', id:'share-manual-consent'});
-    consentLabel.append(consent, node('span', '我已确认，记录本人同意分享她的全部经期起止、按日经量和手选狗狗状态。'));
+    const consentText = node('span');
+    consentLabel.append(consent, consentText);
     const prepare = node('button', '一键导出全部手动记录', {type:'button', class:'dg-btn', id:'share-manual-prepare'});
     const status = node('p', '', {id:'share-manual-status', class:'dg-hint', role:'status', 'aria-live':'polite'});
     const outputLabel = node('label', '可复制或保存的 JSON');
@@ -75,7 +79,7 @@
     const copy = node('button', '复制 JSON', {type:'button', id:'share-manual-copy'});
     const save = node('button', '保存 JSON 文件', {type:'button', id:'share-manual-save'});
     actions.append(copy, save);
-    form.append(hint, rangeLabel, sinceLabel, boundLabel, rangeHint, consentLabel, prepare, status, outputLabel, actions);
+    form.append(hint, rangeLabel, sinceLabel, boundLabel, rangeHint, disputeLabel, consentLabel, prepare, status, outputLabel, actions);
     let controller = null, fileURL = '';
     function clearOutput() {
       if (controller) controller.abort();
@@ -87,6 +91,9 @@
       fileURL = '';
     }
     function setControls() {
+      consentText.textContent = disputes.checked
+        ? '我已确认，记录本人同意分享她的经期起止、按日经量、手选狗狗状态和纷争日期。'
+        : '我已确认，记录本人同意分享她的全部经期起止、按日经量和手选狗狗状态。';
       const useRange = source.value === 'since';
       const hasDate = validDate(since.value) && since.value <= today;
       sinceLabel.hidden = boundLabel.hidden = !useRange;
@@ -96,7 +103,7 @@
       prepare.disabled = !canPrepare || !consent.checked || !!controller;
       if (useRange && hasDate) {
         const total = 1 + Math.round((Date.parse(today) - Date.parse(since.value)) / 86400000);
-        rangeHint.textContent = '将通过原日历逐日只读核对 ' + total + ' 天的经量。请保持联网，关闭弹窗可取消。若补记过更早的日期，请把它也算进去。';
+        rangeHint.textContent = '将从日历核对 ' + total + ' 天的经量。请保持联网，关闭弹窗可取消。若补记过更早的日期，请把它也算进去。';
       } else if (source.value === 'none') {
         rangeHint.textContent = '经量按本人的确认留空。经期起止和手选狗狗仍覆盖全部历史。';
       } else {
@@ -113,6 +120,7 @@
     since.addEventListener('input', () => editRange(false));
     since.addEventListener('change', () => editRange(false));
     bound.addEventListener('change', () => { clearOutput(); consent.checked = false; setControls(); });
+    disputes.addEventListener('change', () => { clearOutput(); consent.checked = false; setControls(); });
     consent.addEventListener('change', () => { clearOutput(); setControls(); });
     prepare.addEventListener('click', async () => {
       if (active !== dialog || prepare.disabled) return;
@@ -123,7 +131,7 @@
       setControls();
       status.textContent = '正在准备全部记录…';
       try {
-        const data = await prepareManualExport({since:since.value, noFlow:source.value === 'none', signal:request.signal,
+        const data = await prepareManualExport({since:since.value, noFlow:source.value === 'none', includeDisputes:disputes.checked, signal:request.signal,
           onProgress(done, total) {
             if (controller === request && Number.isSafeInteger(done) && Number.isSafeInteger(total) && done >= checked) {
               checked = done;

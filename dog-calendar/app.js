@@ -11,6 +11,9 @@
   }
   // The server is the authority for calendar entries. Only a remembered key is stored locally.
   let model = initial();
+  let remoteState = null;
+  let markingDispute = false;
+  for (const mood of MOODS) document.documentElement.style.setProperty('--' + mood.id + '-tint', mood.wash);
   let accessKey = '', revision = -1, epoch = 0, writing = false, readSerial = 0;
   const controllers = new Set();
   function load() { return model; }
@@ -140,7 +143,13 @@
       controllers.delete(controller);
     }
   }
-  async function prepareManualExport({since, noFlow, onProgress, signal}) {
+  async function readExportSnapshot(session, signal) {
+    const fresh = await rpc('lw5_dog_read', {p_key:accessKey}, signal);
+    if (session !== epoch || !accessKey || signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    if (writing || pendingFlow.size || fresh.revision < revision) throw Object.assign(new Error('请重新准备导出'), {code:'calendar_busy'});
+    return parseCloudState(fresh.state);
+  }
+  async function prepareManualExport({since, noFlow, includeDisputes, onProgress, signal}) {
     const session = epoch, today = todayKey();
     function checkSession() {
       if (signal.aborted || !accessKey || session !== epoch) throw new DOMException('已取消', 'AbortError');
@@ -151,34 +160,46 @@
     if (noFlow !== true && (!validKey(since) || since > today)) throw new Error('请确认最早可能填写经量的日期。');
     if (flowSnapshot?.flow && (noFlow === true || flowSnapshot.date < since))
       throw Object.assign(new Error('经量与确认的范围不符'), {code:'flow_scope_mismatch'});
-    // v93 stores flow independently, including on dates with no episode or dog.
-    // Read every day of the explicitly confirmed range, without a history cap.
-    // Serial reads allow cancelling immediately and keep phone/server load bounded.
-    if (noFlow !== true) {
-      const total = apart(today, since) + 1, offset = -new Date().getTimezoneOffset();
-      try {
-        for (let day = 0; day < total; day++) {
+    try {
+      if (noFlow !== true) {
+        const total = apart(today, since) + 1, offset = -new Date().getTimezoneOffset();
+        let rangeSupported = true;
+        for (let date = since; date <= today;) {
           checkSession();
           if (navigator.onLine === false) throw new Error('连接已中断。请联网重新准备完整记录。');
-          const date = dayAfter(since, day);
-          const row = await rpc('lw5_dog_flow_read', {p_key:accessKey, p_date:date, p_offset_minutes:offset}, signal);
+          const [year, month] = date.slice(0, 7).split('-').map(Number);
+          const monthEnd = dayKey(dateAt(year, month + 1, 0));
+          const through = monthEnd < today ? monthEnd : today;
+          const payload = {p_key:accessKey, p_date:date, p_offset_minutes:offset};
+          if (rangeSupported) payload.p_through = through;
+          const result = await rpc('lw5_dog_flow_read', payload, signal);
           checkSession();
-          if (row.flow !== null) flows.set(date, row.flow);
-          onProgress(day + 1, total);
+          if (Array.isArray(result.rows)) {
+            for (const row of result.rows) flows.set(row.date, row.flow);
+            date = dayAfter(through, 1);
+          } else {
+            // The original service ignores p_through and returns its normal single-day receipt.
+            rangeSupported = false;
+            if (result.flow !== null) flows.set(date, result.flow);
+            date = dayAfter(date, 1);
+          }
+          onProgress(apart(date, since), total);
         }
-      } catch (error) {
-        if (session === epoch && error.denied) lockCalendar(error.message);
-        throw error;
       }
+      checkSession();
+      const snapshot = await readExportSnapshot(session, signal);
+      return window.LW5ManualExport.format({records:episodeRecords(snapshot, today), moods:snapshot.moods,
+        disputes:includeDisputes ? snapshot.disputeDays : undefined, flows, today});
+    } catch (error) {
+      if (session === epoch && error.denied) lockCalendar(error.message);
+      throw error;
     }
-    checkSession();
-    const snapshot = load();
-    return window.LW5ManualExport.format({records:episodeRecords(snapshot, today), moods:snapshot.moods, flows, today});
   }
   function applySnapshot(result) {
     if (result.revision < revision) return;
     const parsed = parseCloudState(result.state);
     model = parsed;
+    remoteState = result.state;
     revision = result.revision;
   }
   function reportEditFailure(message) {
@@ -192,7 +213,7 @@
     window.LW5DogStatus?.clear();
     epoch++; readSerial++;
     for (const controller of controllers) controller.abort();
-    writing = false; accessKey = ''; revision = -1; model = initial();
+    writing = false; markingDispute = false; accessKey = ''; revision = -1; model = initial(); remoteState = null;
     pendingFlow.clear(); selectFlowDate('');
     selected = todayKey(); monthKey=selected.slice(0,7);
     id('calendar-app').hidden = true; id('calendar-lock').hidden = false;
@@ -203,6 +224,7 @@
     id('selected-dog').removeAttribute('src'); id('selected-dog').alt=''; id('selected-dog').hidden=true;
     for(const btn of document.querySelectorAll('#mood-options [data-mood]')) {btn.classList.remove('is-active');btn.setAttribute('aria-pressed','false');}
     id('undo-btn').hidden=true; id('period-history').hidden=true;
+    renderDispute();
     if (id('period-actions')) id('period-actions').hidden=true;
     delete id('selected-status').dataset.mood;
     setText('month-label','月历');id('month-label').setAttribute('aria-label','选择年份和月份');
@@ -253,13 +275,15 @@
       if (manual) announce('同步失败，请检查网络后重试。');
     }
   }
-  async function change(edit, expected=revision) {
+  async function change(edit, expected=revision, {markOnly=false} = {}) {
     if (!accessKey) return false;
     if (writing) {reportEditFailure('上一次修改正在保存，请稍候。');return false;}
     if (expected!==revision) {reportEditFailure('日历已更新。请重新打开后再修改。');return false;}
-    const updated=JSON.parse(JSON.stringify(model));
+    // Marking a disagreement must round-trip the exact stored calendar, including
+    // older snapshots, without normalizing dates or switching demo forecasts on/off.
+    const updated=JSON.parse(JSON.stringify(markOnly ? remoteState ?? initial() : model));
     if (edit(updated)===false) {reportEditFailure('这条记录已更改，操作未执行。');return false;}
-    updated.personal=true;
+    if (!markOnly) updated.personal=true;
     const mine=epoch;
     writing=true;readSerial++;syncLabel('正在保存…');
     try {
@@ -278,10 +302,38 @@
     } finally { if (mine===epoch) writing=false; }
   }
   const status = (key, today) => window.LW5CalendarCore.status(model, key, today);
+  function renderDispute() {
+    const button = id('dispute-toggle');
+    const flagged = model.disputeDays?.[selected] === true;
+    button.disabled = !accessKey || selected > todayKey() || markingDispute;
+    button.setAttribute('aria-pressed', String(flagged));
+    setText('dispute-action', flagged ? '已标纷争 · 点击取消' : '标记当天有纷争');
+  }
+  async function toggleDispute() {
+    const date = selected, session = epoch;
+    if (!accessKey || date > todayKey() || markingDispute) return;
+    const flagged = model.disputeDays?.[date] === true;
+    markingDispute = true;
+    renderDispute();
+    try {
+      const saved = await change(data => {
+        const days = data.disputeDays ?? {};
+        if (typeof days !== 'object' || Array.isArray(days)) return false;
+        if (flagged) delete days[date];
+        else days[date] = true;
+        if (Object.keys(days).length) data.disputeDays = days;
+        else delete data.disputeDays;
+      }, revision, {markOnly:true});
+      if (saved && session === epoch) announce(titleDate(date) + (flagged ? '已取消纷争标记' : '已标记纷争'));
+    } finally {
+      if (session === epoch) { markingDispute = false; renderDispute(); }
+    }
+  }
   function statusLabel(info) {
     if (!info) return '';
-    if (info.kind === 'logged') return '已记 · ' + info.mood.name;
-    return (info.kind === 'demo' ? '示例预计' : '预计') + ' · ' + PHASES[ORDER.indexOf(info.mood.id)];
+    if (info.kind === 'logged') return '手动记录 · ' + info.mood.name;
+    const source = info.kind === 'demo' ? '示例预计' : '预计';
+    return source + ' · ' + info.mood.name + '（' + PHASES[ORDER.indexOf(info.mood.id)] + '）';
   }
   function render() {
     if (!accessKey) return;
@@ -344,11 +396,19 @@
         cell.dataset.kind = info.kind;
         cell.classList.add(info.mood.id, logged ? 'is-recorded' : 'is-forecast');
         if (logged) cell.classList.add('is-logged');
+        if (!logged) cell.style.setProperty('--day-wash', info.wash);
         if (info.kind === 'demo') cell.classList.add('is-demo');
-        cell.style.setProperty('--day-color', info.mood.color);
-        cell.style.setProperty('--day-wash', info.wash);
       }
       if (model.anchor === key) cell.classList.add('has-period-start');
+      const dispute = model.disputeDays?.[key] === true;
+      if (dispute) {
+        cell.classList.add('has-dispute');
+        const flag = document.createElement('span');
+        flag.className = 'dispute-symbol';
+        flag.setAttribute('aria-hidden','true');
+        flag.textContent = '⚑';
+        cell.append(flag);
+      }
       if (ends.has(key)) {
         cell.classList.add('has-period-end');
         const endMarker = document.createElement('span');
@@ -365,7 +425,8 @@
       cell.setAttribute('aria-pressed', key === selected ? 'true' : 'false');
       cell.setAttribute('aria-label', date.getUTCFullYear() + '年' + titleDate(key) + '，' + weekday(key) +
         (key === today ? '，今天' : '') + (info ? '，' + statusLabel(info) : '') +
-        (model.anchor === key ? '，月经第一天' : '') + (ends.has(key) ? '，经期结束日' : ''));
+        (model.anchor === key ? '，月经第一天' : '') + (ends.has(key) ? '，经期结束日' : '') +
+        (dispute ? '，已标记纷争' : ''));
       fragment.append(cell);
     }
     id('calendar-grid').replaceChildren(fragment);
@@ -401,6 +462,7 @@
       }
     }
     if (id('undo-btn')) id('undo-btn').hidden = !model.moods[selected];
+    renderDispute();
     const detailHost = id('selected-status');
     if (detailHost) detailHost.dataset.mood = detail?.mood.id || '';
   }
@@ -674,7 +736,7 @@
     const today = todayKey(), current = load(), original = current.anchor, spans = current.spans, baseRevision=revision;
     const interval = spans.reduce((a,b) => a+b);
     const guess = historyEstimate(current, today);
-    const dayInputs = MOODS.map((mood, i) => '<label><span><i style="--tone:' + mood.color + '"></i>' +
+    const dayInputs = MOODS.map((mood, i) => '<label><span><i data-tone="' + mood.id + '" aria-hidden="true"></i>' +
       COLOR_NAMES[i] + '</span><input type="number" aria-label="' + COLOR_NAMES[i] + '色天数" name="' + mood.id +
       '" min="1" max="117" step="1" inputmode="numeric" value="' + spans[i] + '"' +
       (i === 0 || i === 3 ? ' readonly' : '') + '></label>').join('');
@@ -738,7 +800,7 @@
       chosen.forEach((n,i) => {
         const segment = document.createElement('i');
         segment.style.flex = String(n);
-        segment.style.background = MOODS[i].color;
+        segment.dataset.tone = MOODS[i].id;
         bar.append(segment);
       });
     }
@@ -784,15 +846,25 @@
   listen('demo-note', 'click', openSettings);
   listen('period-btn', 'click', primaryPeriod);
   listen('period-history', 'click', () => openPeriodHistory());
-  listen('share-periods-btn', 'click', () => {
-    if (!accessKey) return;
-    const today = todayKey();
-    const records = episodeRecords(load(),today).map(({start,end}) => ({start,end}));
-    window.LW5Share?.open({records, today, prepareManualExport});
+  listen('share-periods-btn', 'click', async () => {
+    const button = id('share-periods-btn'), session = epoch;
+    if (!accessKey || button.disabled) return;
+    button.disabled = true;
+    try {
+      const snapshot = await readExportSnapshot(session);
+      const today = todayKey();
+      const records = episodeRecords(snapshot, today).map(({start,end}) => ({start,end}));
+      window.LW5Share?.open({records, today, prepareManualExport});
+    } catch (error) {
+      if (session !== epoch) return;
+      if (error.denied) lockCalendar(error.message);
+      else reportEditFailure('未能核对最新记录，请稍后再导出。');
+    } finally { button.disabled = false; }
   });
   listen('period-end-btn', 'click', () => openPeriodEnd());
   listen('period-records-btn', 'click', openPeriodRecords);
   listen('undo-btn', 'click', clearMood);
+  listen('dispute-toggle', 'click', toggleDispute);
   listen('mood-options', 'click', event => {
     const option = event.target.closest('button[data-mood]');
     if (option) recordMood(option.dataset.mood);

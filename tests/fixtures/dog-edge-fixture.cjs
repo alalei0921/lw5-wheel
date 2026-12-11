@@ -35,6 +35,11 @@ function createFixture() {
     if (relative === '/bucket/' + bucket && method === 'GET') return json({ id: bucket, public: controls.publicBucket });
     if (relative === '/object/list/' + bucket && method === 'POST') {
       assert.equal(data.sortBy.column, 'name');
+      if (data.prefix === 'flow-days/') {
+        const dates = new Set([...files.keys()].filter(k => k.startsWith(data.prefix))
+          .map(k => k.split('/')[1]).filter(name => name.includes(data.search)));
+        return json([...dates].sort().slice(0, data.limit).map(name => ({ name })));
+      }
       assert.equal(data.sortBy.order, 'desc');
       const names = [...files.keys()].filter(k => k.startsWith(data.prefix))
         .map(k => k.slice(data.prefix.length)).sort().reverse().slice(0, data.limit);

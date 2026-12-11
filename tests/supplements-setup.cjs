@@ -15,7 +15,14 @@ async function setup(){const context=await browser.newContext({serviceWorkers:'b
 async function enter(p,value=encoded){await p.goto(base+'/supplements/setup.html#s='+value);await p.locator('#supplementDialog[open]').waitFor();}
 async function close(s){assert.deepEqual(s.offsite,[]);assert.deepEqual(s.errors,[]);await s.context.close();}
 test('one-click private link initializes and opens panel; server receives no fragment, content, or referrer leak',async()=>{
- const s=await setup(),p=s.page;await enter(p);assert.equal(new URL(p.url()).hash,'');assert.equal(await p.locator('#supplementName0').textContent(),payload.items[0].name);assert.equal(await p.locator('[role=switch][aria-checked=false]').count(),4);assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),JSON.stringify(payload));assert(!received.some(r=>JSON.stringify(r).includes(encoded)||JSON.stringify(r).includes('PRIVATE-QA-ONLY')||r.url.includes('#')));assert(received.every(r=>r.method==='GET'));await close(s);
+ const s=await setup(),p=s.page;await enter(p);assert.equal(new URL(p.url()).hash,'');assert.equal(await p.locator('#supplementName0').textContent(),payload.items[0].name);assert.equal(await p.locator('[role=switch][aria-checked=false]').count(),4);assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),JSON.stringify({...payload,labelsVersion:2,notesVersion:1}));assert(!received.some(r=>JSON.stringify(r).includes(encoded)||JSON.stringify(r).includes('PRIVATE-QA-ONLY')||r.url.includes('#')));assert(received.every(r=>r.method==='GET'));await close(s);
+});
+test('private link respects deliberately empty descriptions on default names', async()=>{
+ const s=await setup(),list={...payload,items:payload.items.map((row,i)=>i?row:{name:'镁片',description:''})};
+ try{
+  await enter(s.page,Buffer.from(JSON.stringify(list)).toString('base64url'));
+  assert.equal(await s.page.locator('.supplement-description').first().textContent(),'');
+ }finally{await close(s);}
 });
 test('reopening an identical link preserves current checks and unrelated storage',async()=>{
  const s=await setup(),p=s.page;await enter(p);await p.locator('[role=switch]').first().click();await p.evaluate(()=>localStorage.setItem('unrelated-qa','keep'));await enter(p);assert.equal(await p.locator('[role=switch]').first().getAttribute('aria-checked'),'true');assert.equal(await p.evaluate(()=>localStorage.getItem('unrelated-qa')),'keep');await close(s);

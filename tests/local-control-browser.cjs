@@ -130,3 +130,40 @@ test('home failure offers usable help; repeated resume events do not navigate aw
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
 });
+
+test('a stalled verified handoff only changes the light count on a matching controller receipt',{timeout:22000},async()=>{
+  const s=await setup();
+  try {
+    await s.page.emulateMedia({reducedMotion:'reduce'});
+    const lights=Array.from({length:9},(_,index)=>({loop:index+1,on:index===2}));
+    let requestArrived;
+    const writes=[];
+    const reply=(route,data)=>route.fulfill({json:data,headers:{'access-control-allow-origin':s.base}});
+    await s.context.route('**/sun-mode?**',route=>route.fulfill({status:204}));
+    await s.context.route('**/api/status',route=>reply(route,{lights}));
+    await s.context.route('**/api/sun-lights/**',route=>{
+      writes.push(route.request().method()+' '+new URL(route.request().url()).pathname);
+      requestArrived(data=>reply(route,data));
+    });
+    const p=s.page, step=()=>p.evaluate(()=>window.lw5NebulaControl.step);
+    await p.goto(s.base+'/');
+    await p.locator('#sunPress').click();
+    await p.waitForFunction(()=>document.querySelector('#nebulaStatus').textContent.includes('当前亮着 1'),null,{timeout:12000});
+    const swipe = async () => {
+      const request = new Promise(resolve=>{requestArrived=resolve;});
+      await p.evaluate(()=>window.lw5NebulaControl.move(1));
+      return request;
+    };
+    const first = await swipe();
+    assert.deepEqual(writes,['POST /api/sun-lights/9/on']);
+    assert.equal(await step(),1);
+    lights[8].on=true;
+    await first({ok:true,loop:9,on:true,lights});
+    await p.waitForFunction(()=>window.lw5NebulaControl.step===2);
+    const second = await swipe();
+    await second({ok:true,loop:4,on:true,lights});
+    await p.waitForFunction(()=>document.querySelector('#nebulaStatus').textContent==='灯光状态未确认');
+    assert.equal(await step(),2);
+    assert.deepEqual(s.forbidden,[]);
+  } finally {await s.context.close();}
+});

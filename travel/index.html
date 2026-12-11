@@ -79,6 +79,10 @@
     .mini-btn{border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.78);border-radius:12px;padding:8px 10px;font-weight:900;cursor:pointer}
     .mini-btn.danger{background:rgba(255,235,238,.9);border-color:rgba(255,205,210,.95)}
 
+    #travelLogin { display:flex; flex-wrap:wrap; gap:8px; }
+    #travelLogin input { flex:1 1 14em; min-width:0; width:100%; }
+    #travelAccess { margin-block:8px 12px; }
+    #travelSession { margin:8px 0; }
     @media (max-width:420px){h1{font-size:24px}}
     header>div{min-width:0}
     #resetBtn{flex-shrink:0;white-space:nowrap}
@@ -106,6 +110,17 @@
     <div class="wrap" style="padding-top:0;padding-bottom:0">
       <div id="travelCloudMeta" class="cloud-meta">上次上传：<b>--</b> ｜ 上次下载：<b>--</b></div>
     </div>
+
+    <details id="travelAccess" class="panel" style="padding:10px 14px">
+      <summary>家庭云同步账户</summary>
+      <p id="travelSession" role="status">云同步使用已登记的家庭成员账户。</p>
+      <form id="travelLogin" class="row">
+        <input id="travelEmail" type="email" autocomplete="username" placeholder="成员邮箱" aria-label="成员邮箱" required>
+        <input id="travelPassword" type="password" autocomplete="current-password" placeholder="密码" aria-label="账户密码" required>
+        <button class="btn" type="submit">登录</button>
+      </form>
+      <button class="btn" type="button" id="travelLogout" hidden>退出此设备</button>
+    </details>
 
     <div id="viewList" class="panel"></div>
 
@@ -137,26 +152,6 @@
       el.classList.add('tap-flash');
       setTimeout(()=>el.classList.remove('tap-flash'), 260);
     }
-    function withBtnState(btn, states){
-      // states: {loading, success, error}
-      const origText = btn.dataset.origText || btn.textContent;
-      btn.dataset.origText = origText;
-      const set = (kind) => {
-        const conf = states[kind] || {};
-        if(conf.text) btn.textContent = conf.text;
-        btn.disabled = !!conf.disabled;
-        btn.classList.toggle('is-loading', kind==='loading');
-        btn.classList.toggle('is-ok', kind==='success');
-        btn.classList.toggle('is-err', kind==='error');
-      };
-      const reset = () => {
-        btn.textContent = origText;
-        btn.disabled = false;
-        btn.classList.remove('is-loading','is-ok','is-err');
-      };
-      return { set, reset };
-    }
-
     const KEY_ITEMS='lw5_travel_items_v1';
     const KEY_CHECKED='lw5_travel_checked_v1';
 
@@ -172,13 +167,19 @@
     };
 
     const clone=(x)=>JSON.parse(JSON.stringify(x));
-    const loadItems=()=>{try{const v=JSON.parse(localStorage.getItem(KEY_ITEMS));if(v&&typeof v==='object')return v;}catch(_){}return clone(defaultData)};
-    const saveItems=(v)=>localStorage.setItem(KEY_ITEMS,JSON.stringify(v));
-    const loadChecked=()=>{try{const v=JSON.parse(localStorage.getItem(KEY_CHECKED));if(v&&typeof v==='object')return v;}catch(_){}return {}};
-    const saveChecked=(v)=>localStorage.setItem(KEY_CHECKED,JSON.stringify(v));
-
-    let itemsByCat=loadItems();
-    let checkedByCat=loadChecked();
+    const LIST_KEY='lw5_travel_list_v2';
+    function readList() {
+      const current=localStorage.getItem(LIST_KEY);
+      if(current) return JSON.parse(current);
+      return {
+        items:JSON.parse(localStorage.getItem(KEY_ITEMS)||'null') || clone(defaultData),
+        checked:JSON.parse(localStorage.getItem(KEY_CHECKED)||'null') || {}
+      };
+    }
+    function persistList(items=itemsByCat,checked=checkedByCat) {
+      localStorage.setItem(LIST_KEY,JSON.stringify({items,checked}));
+    }
+    let {items:itemsByCat,checked:checkedByCat}=readList();
     let travelSbClient=null;
 
     const DEFAULT_CLOUD_CONFIG={
@@ -217,196 +218,146 @@
       if(!cloudReady()) return null;
       const c=getCloudConfig();
       if(!travelSbClient||travelSbClient.__url!==c.url||travelSbClient.__key!==c.key){
-        travelSbClient=window.supabase.createClient(c.url,c.key,{global:{fetch:(...args)=>(window.LW5UI?.fetch || window.fetch)(...args)}});
+        travelSbClient=window.supabase.createClient(c.url,c.key,{
+          auth:{storageKey:'lw5.travel.auth.'+new URL(c.url).hostname,detectSessionInUrl:false},
+          global:{fetch:(...args)=>(window.LW5UI?.fetch || window.fetch)(...args)}
+        });
         travelSbClient.__url=c.url;travelSbClient.__key=c.key;
       }
       return travelSbClient;
     }
 
-    function normalizeCloudUrl(url=''){
-      return String(url||'').trim().replace(/\/+$/,'');
-    }
+    let syncing=false;
+    const access=document.getElementById('travelAccess');
+    const login=document.getElementById('travelLogin');
+    const logout=document.getElementById('travelLogout');
+    const sessionStatus=document.getElementById('travelSession');
 
-    async function checkSupabaseReachable(){
-      const c=getCloudConfig();
-      const base=normalizeCloudUrl(c.url);
-      if(!base) throw new Error('云配置里的 URL 为空');
-      try{
-        const res=await (window.LW5UI?.fetch || window.fetch)(base+'/rest/v1/', { method:'GET', mode:'cors', timeoutMs:5000 });
-        if(!res.ok && res.status!==401) throw new Error('Supabase 连通性检查失败（HTTP '+res.status+'）');
-        return true;
-      }catch(_){
-        return true;
-      }
+    function displaySession(session,message) {
+      login.hidden=!!session;
+      login.style.display=session?'none':'';
+      logout.hidden=!session;
+      sessionStatus.textContent=message || (session?'已登录：'+session.user.email:'请使用已登记的家庭成员账户登录。');
     }
-
-    function buildTravelRowsPayload(){
-      const rows=travelRowsFromLocal();
-      const dedup=new Map();
-      rows.forEach(r=>{
-        const key=[r.household_id,r.category,r.item_name].join('||');
-        dedup.set(key,r);
-      });
-      return Array.from(dedup.values());
+    function cloudError(error) {
+      if (error.code==='42501') return '该账户尚未获准访问这个家庭，请联系管理员登记成员。';
+      if (error.code==='PGRST202'||error.code==='42883') return '家庭云同步尚未升级。请管理员部署旅行清单迁移并登记成员。';
+      if (error.code==='40001') return '另一台设备刚更新了清单，请先下载并核对差异。';
+      return error.message || '网络连接失败，请联网重试。';
     }
-
-    async function replaceTravelRows(sb, rows, householdId){
-      const del=await sb.from('travel_items').delete().eq('household_id', householdId);
-      if(del.error) throw del.error;
-      if(!rows.length) return;
-      const ins=await sb.from('travel_items').insert(rows);
-      if(ins.error) throw ins.error;
-    }
-
-    function describeTravelUploadError(e){
-      const msg=String(e?.message||e?.error_description||e?.details||e||'未知错误');
-      if(/Failed to fetch|Load failed|NetworkError|fetch/i.test(msg)) return '网络连接失败，上传结果未确认；本地清单已保留，请稍后核对云端';
-      if(/row-level security|permission denied|not allowed|42501/i.test(msg)) return '云表权限没放开（RLS/Policy）';
-      if(/travel_items/i.test(msg) && /does not exist|not found|42P01/i.test(msg)) return '云端缺少 travel_items 表';
-      if(/updated_at|item_name|category|household_id|checked/i.test(msg) && /column|schema|42703/i.test(msg)) return 'travel_items 表字段和页面代码不一致';
-      if(/constraint|conflict|unique|duplicate/i.test(msg)) return '云表唯一约束/冲突设置不匹配';
-      return msg;
-    }
-
-    const SUPABASE_RESUME_URL='https://supabase.com/dashboard/project/lrtglriomkxjxmxpzivj';
-    function showCloudFailure(msg){
-      const tip = `${msg}\n\n如果是 Supabase 项目 paused：\n打开链接 → 点 Resume 即可恢复：\n${SUPABASE_RESUME_URL}`;
-      if(confirm(tip + "\n\n点【确定】复制链接，点【取消】不复制")){
-        try{ navigator.clipboard && navigator.clipboard.writeText(SUPABASE_RESUME_URL); }catch(_){ }
-      }
-    }
-
-    function travelRowsFromLocal(){
-      const c=getCloudConfig();
-      const hid=c.householdId;
-      const rows=[];
-      for(const cat of CATEGORIES){
-        ensure(cat);
-        for(const name of itemsByCat[cat]){
-          rows.push({
-            household_id:hid,
-            category:cat,
-            item_name:name,
-            checked:!!(checkedByCat[cat]&&checkedByCat[cat][name]),
-            updated_at:new Date().toISOString()
-          });
-        }
-      }
-      return rows;
-    }
-
-    function applyRowsToLocal(rows){
-      const nextItems={};
-      const nextChecked={};
-      CATEGORIES.forEach(c=>{nextItems[c]=[];nextChecked[c]={};});
-      for(const r of rows){
-        const cat=CATEGORIES.includes(r.category)?r.category:'其他类';
-        if(!nextItems[cat].includes(r.item_name)) nextItems[cat].push(r.item_name);
-        nextChecked[cat][r.item_name]=!!r.checked;
-      }
-      itemsByCat=nextItems;
-      checkedByCat=nextChecked;
-      saveItems(itemsByCat);
-      saveChecked(checkedByCat);
-    }
-
-    async function cloudUploadTravel(){
-      if (document.getElementById('cloudUploadBtn').disabled) return;
-      if (!window.supabase) { window.LW5UI?.notify('云服务组件未加载，请联网后重试'); return; }
-      if(!cloudReady()){
-        alert('请先在仓储页完成云配置（URL/Key/householdId）');
-        return;
-      }
-      const sb=getTravelSb();
-      const c=getCloudConfig();
-      const st=withBtnState(document.getElementById('cloudUploadBtn'),{
-        loading:{text:'☁️ 上传中…',disabled:true},
-        success:{text:'✅ 已上传',disabled:true},
-        error:{text:'❌ 上传失败',disabled:true},
-      });
-      haptic(20);
-      flashTap(document.getElementById('cloudUploadBtn'));
-      st.set('loading');
-      try{
-        await checkSupabaseReachable();
-        const rows=buildTravelRowsPayload();
-        try{
-          const {error}=await sb.from('travel_items').upsert(rows,{onConflict:'household_id,category,item_name'});
-          if(error) throw error;
-        }catch(primaryErr){
-          // A transport failure has an unknown outcome; never follow it with a delete.
-          if (primaryErr.code !== '42P10') throw primaryErr;
-          console.warn('travel upsert failed, fallback to replace mode', primaryErr);
-          await replaceTravelRows(sb, rows, c.householdId);
-        }
-        st.set('success');
-        haptic(25);
-        try{
-          localStorage.setItem('travelCloudMeta', JSON.stringify({
-            ...(JSON.parse(localStorage.getItem('travelCloudMeta')||'{}')||{}),
-            lastUploadAt: new Date().toISOString()
-          }));
-        }catch(_){ }
-        renderTravelCloudMeta();
-        setTimeout(()=>st.reset(),900);
-        alert('☁️ 旅行清单云上传成功');
-      }catch(e){
-        console.error('travel cloud upload failed', e);
-        st.set('error');
-        haptic(40);
-        setTimeout(()=>st.reset(),1100);
-        showCloudFailure('⚠️ 旅行清单云上传失败：'+describeTravelUploadError(e));
-      }
-    }
-
-    async function cloudDownloadTravel(){
-      if (document.getElementById('cloudDownloadBtn').disabled) return;
-      if (!window.supabase) { window.LW5UI?.notify('云服务组件未加载，请联网后重试'); return; }
-      if(!cloudReady()){
-        alert('请先在仓储页完成云配置（URL/Key/householdId）');
-        return;
-      }
-      const sb=getTravelSb();
-      const c=getCloudConfig();
-      const st=withBtnState(document.getElementById('cloudDownloadBtn'),{
-        loading:{text:'☁️ 下载中…',disabled:true},
-        success:{text:'✅ 已下载',disabled:true},
-        error:{text:'❌ 下载失败',disabled:true},
-      });
-      haptic(20);
-      flashTap(document.getElementById('cloudDownloadBtn'));
-      st.set('loading');
-      try{
-        const {data,error}=await sb.from('travel_items').select('category,item_name,checked').eq('household_id',c.householdId);
+    login.addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(!window.supabase){sessionStatus.textContent='请联网后再登录。';return;}
+      const button=login.querySelector('button');button.disabled=true;
+      try {
+        const {data,error}=await getTravelSb().auth.signInWithPassword({email:document.getElementById('travelEmail').value.trim(),password:document.getElementById('travelPassword').value});
         if(error) throw error;
-        applyRowsToLocal(data||[]);
-        renderList();
-        if(document.getElementById('viewSettings').style.display!=='none') renderSettings();
-        st.set('success');
-        haptic(25);
-        try{
-          localStorage.setItem('travelCloudMeta', JSON.stringify({
-            ...(JSON.parse(localStorage.getItem('travelCloudMeta')||'{}')||{}),
-            lastDownloadAt: new Date().toISOString()
-          }));
-        }catch(_){ }
-        renderTravelCloudMeta();
-        setTimeout(()=>st.reset(),900);
-        alert('☁️ 旅行清单云下载成功，已刷新');
-      }catch(e){
-        st.set('error');
-        haptic(40);
-        setTimeout(()=>st.reset(),1100);
-        showCloudFailure('⚠️ 旅行清单云下载失败：'+(e.message||'请检查网络/SQL表'));
-      }
+        document.getElementById('travelPassword').value='';
+        displaySession(data.session);
+      } catch(error){sessionStatus.textContent='登录失败：'+cloudError(error);}
+      finally{button.disabled=false;}
+    });
+    logout.addEventListener('click',async ()=>{
+      logout.disabled=true;
+      try {
+        const {error}=await getTravelSb().auth.signOut({scope:'local'});if(error) throw error;
+        displaySession(null);
+      } catch(error){sessionStatus.textContent=cloudError(error);}
+      finally{logout.disabled=false;}
+    });
+    async function currentSession() {
+      if(!window.supabase) throw new Error('云服务组件未加载，请联网后重试。');
+      const {data,error}=await getTravelSb().auth.getSession();
+      if(error) throw error;
+      displaySession(data.session);
+      return data.session;
     }
+    access.addEventListener('toggle',()=>{
+      if(access.open && window.supabase) currentSession().catch(e=>{sessionStatus.textContent=cloudError(e);});
+    });
+    function cloudRows() {
+      return CATEGORIES.flatMap(category=>(itemsByCat[category]||[]).map(item_name=>({
+        category,item_name,checked:checkedByCat[category]?.[item_name]===true
+      })));
+    }
+    function rowsToList(rows) {
+      const items={},checked={};
+      for(const category of CATEGORIES){items[category]=[];checked[category]=Object.create(null);}
+      for(const row of rows) {
+        if(!CATEGORIES.includes(row.category)||typeof row.item_name!=='string'||!row.item_name.trim()||typeof row.checked!=='boolean')
+          throw new Error('云端清单含有无法识别的项目，已保留本机清单。');
+        const names=items[row.category];
+        if(names.includes(row.item_name)) throw new Error('云端清单有重复项目，请先核对。');
+        names.push(row.item_name);checked[row.category][row.item_name]=row.checked;
+      }
+      return {items,checked};
+    }
+    function changes(from,to) {
+      const index=rows=>new Map(rows.map(r=>[JSON.stringify([r.category,r.item_name]),r.checked]));
+      const before=index(from),after=index(to);
+      let added=0,removed=0,changed=0;
+      for(const [k,v] of after){if(!before.has(k))added++;else if(before.get(k)!==v)changed++;}
+      for(const k of before.keys())if(!after.has(k))removed++;
+      return {different:!!(added||removed||changed),text:'新增 '+added+' 项，移除 '+removed+' 项，更改勾选 '+changed+' 项。'};
+    }
+    async function syncTravel(upload) {
+      if(syncing) return;
+      syncing=true;
+      const buttons=[document.getElementById('cloudUploadBtn'),document.getElementById('cloudDownloadBtn')];
+      buttons.forEach(b=>b.disabled=true);
+      const button=buttons[upload?0:1],label=button.textContent;
+      button.textContent=upload?'比较云端清单…':'读取云端清单…';
+      try {
+        if(!await currentSession()){access.open=true;document.getElementById('travelEmail').focus();return;}
+        const sb=getTravelSb(),config=getCloudConfig(),args={p_household:config.householdId};
+        const {data:remote,error}=await sb.rpc('lw5_read_travel',args);
+        if(error) throw error;
+        if(!Number.isSafeInteger(remote?.revision)||remote.revision<0||!Array.isArray(remote.items)) throw new Error('云端返回了无效清单。');
+        const next=rowsToList(remote.items),local=cloudRows();
+        const diff=upload?changes(remote.items,local):changes(local,remote.items);
+        const stampKey=JSON.stringify([config.url,config.householdId]);
+        const versionKey='lw5_travel_revision:'+stampKey;
+        let revision=remote.revision;
+        if(upload){
+          const known=localStorage.getItem(versionKey);
+          if(diff.different && known!==null && Number(known)!==revision)
+            throw new Error('云端版本已更新，请先下载并核对清单。');
+          if(!revision || diff.different) {
+            if(revision && !confirm('上传将更新云端清单。'+diff.text+'继续上传？')) return;
+            const saved=await sb.rpc('lw5_save_travel',{...args,p_expected:revision,p_items:local});
+            if(saved.error) throw saved.error;
+            if(!Number.isSafeInteger(saved.data)||saved.data!==revision+1) throw new Error('上传结果待确认，请重新核对云端清单。');
+            revision=saved.data;
+          }
+        }else{
+          if(!revision){alert('云端还没有旅行清单，本地清单已保留。');return;}
+          if(diff.different && !confirm('下载将更新本机清单。'+diff.text+'继续下载？')) return;
+          persistList(next.items,next.checked);
+          itemsByCat=next.items;checkedByCat=next.checked;
+          renderList();if(document.getElementById('viewSettings').style.display!=='none')renderSettings();
+        }
+        localStorage.setItem(versionKey,String(revision));
+        const meta=JSON.parse(localStorage.getItem('travelCloudMeta')||'{}');
+        meta[upload?'lastUploadAt':'lastDownloadAt']=new Date().toISOString();
+        localStorage.setItem('travelCloudMeta',JSON.stringify(meta));
+        renderTravelCloudMeta();
+        alert(upload?'☁️ 旅行清单已上传':'☁️ 本机清单已同步');
+      }catch(error){alert((upload?'旅行清单上传未确认：':'旅行清单下载失败：')+cloudError(error));}
+      finally{syncing=false;buttons.forEach(b=>b.disabled=false);button.textContent=label;}
+    }
+    function cloudUploadTravel(){return syncTravel(true);}
+    function cloudDownloadTravel(){return syncTravel(false);}
 
-    function ensure(cat){ if(!itemsByCat[cat])itemsByCat[cat]=[]; if(!checkedByCat[cat])checkedByCat[cat]={}; }
+    function ensure(cat) {
+      if(!itemsByCat[cat]) itemsByCat[cat]=[];
+      if(!checkedByCat[cat] || Object.getPrototypeOf(checkedByCat[cat])!==null)
+        checkedByCat[cat]=Object.assign(Object.create(null),checkedByCat[cat]);
+    }
     function sortCat(cat){
       ensure(cat);
       const arr=itemsByCat[cat], ck=checkedByCat[cat]||{};
       const un=[], ch=[];
-      arr.forEach(n=> (ck[n]?ch:un).push(n));
+      arr.forEach(n=> (ck[n]===true?ch:un).push(n));
       itemsByCat[cat]=[...un,...ch];
     }
 
@@ -429,7 +380,7 @@
         const items=document.createElement('div'); items.className='items';
         itemsByCat[cat].forEach(name=>{
           const row=document.createElement('div');
-          const isChecked=!!(checkedByCat[cat]&&checkedByCat[cat][name]);
+          const isChecked=checkedByCat[cat]?.[name]===true;
           row.className='item'+(isChecked?' checked':'');
 
           const label=document.createElement('label');
@@ -441,11 +392,11 @@
           cb.addEventListener('change',()=>{
             ensure(cat);
             checkedByCat[cat][name]=cb.checked;
-            saveChecked(checkedByCat);
+            persistList();
             row.classList.add('moved');
             setTimeout(()=>{
               sortCat(cat);
-              saveItems(itemsByCat);
+              persistList();
               renderList();
             },180);
           });
@@ -487,7 +438,7 @@
             if(!confirm(`删除「${cat} - ${name}」？`)) return;
             itemsByCat[cat]=itemsByCat[cat].filter(x=>x!==name);
             if(checkedByCat[cat]) delete checkedByCat[cat][name];
-            saveItems(itemsByCat); saveChecked(checkedByCat);
+            persistList();
             renderSettings(); renderList();
           });
           row.append(l,del); box.appendChild(row);
@@ -525,7 +476,7 @@
       ensure(cat);
       if(itemsByCat[cat].includes(name)){ alert('这个物品已存在～'); return; }
       itemsByCat[cat].push(name);
-      saveItems(itemsByCat);
+      persistList();
       document.getElementById('newItem').value='';
       renderSettings(); renderList();
     });
@@ -535,9 +486,14 @@
       haptic(20);
       flashTap(el);
       if(!confirm('确定一键重置？（仅清空勾选，不会删除清单项）')) return;
-      checkedByCat={}; saveChecked(checkedByCat); renderList();
+      checkedByCat={}; persistList(); renderList();
     });
 
+    window.addEventListener('storage',event=>{
+      if(event.key!==LIST_KEY || !event.newValue) return;
+      ({items:itemsByCat,checked:checkedByCat}=readList());
+      renderList();if(document.getElementById('viewSettings').style.display!=='none')renderSettings();
+    });
     renderTravelCloudMeta();
     renderList();
   </script>

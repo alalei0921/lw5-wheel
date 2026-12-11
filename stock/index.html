@@ -318,14 +318,16 @@
         <button class="tab" onclick="switchTab('settings', this)">消耗设置</button>
     </div>
 
+    <p id="cloud-status" class="cloud-status" role="status" aria-live="polite"></p>
     <div id="tab-inventory">
         <div class="add-form">
             <div class="form-row">
                 <select id="restock-item">
                     <option value="">选择物品...</option>
                 </select>
-                <input type="number" id="restock-qty" placeholder="数量" min="1">
-                <button class="btn btn-primary" onclick="addStock()">录入</button>
+                <input type="number" id="restock-qty" placeholder="数量" min="0" step="any">
+                <button class="btn btn-primary" onclick="addStock(false)">盘点总量</button>
+                <button class="btn btn-success" onclick="addStock(true)">补货加量</button>
             </div>
         </div>
         
@@ -333,8 +335,8 @@
             <div class="inventory-header">
                 <div class="header-left">
                     <span>共 <strong id="total-items">0</strong> 项</span>
-                    <button class="btn-cloud-mini" onclick="cloudUploadStock()">☁️ 云上传</button>
-                    <button class="btn-cloud-mini" onclick="cloudDownloadStock()">☁️ 云下载</button>
+                    <button class="btn-cloud-mini" onclick="cloudUploadStock(this)">☁️ 云上传</button>
+                    <button class="btn-cloud-mini" onclick="cloudDownloadStock(this)">☁️ 云下载</button>
                 </div>
                 <span id="warning-count"></span>
             </div>
@@ -355,8 +357,8 @@
             </div>
             <button class="btn btn-success" onclick="addNewItem()">添加物品</button>
             <div class="form-row" style="margin-top:10px;">
-                <button class="btn btn-primary" onclick="cloudUploadStock()">☁️ 云上传</button>
-                <button class="btn btn-success" onclick="cloudDownloadStock()">☁️ 云下载</button>
+                <button class="btn btn-primary" onclick="cloudUploadStock(this)">☁️ 云上传</button>
+                <button class="btn btn-success" onclick="cloudDownloadStock(this)">☁️ 云下载</button>
             </div>
         </div>
     </div>
@@ -365,8 +367,8 @@
         <div class="add-form">
             <h2>消耗设置</h2>
             <div class="form-row" style="margin:10px 0 6px; gap:10px; flex-wrap:nowrap;">
-                <button class="btn btn-primary" onclick="uploadSettingsCloud()">☁️ 云上传</button>
-                <button class="btn btn-primary" onclick="downloadSettingsCloudOverwrite()">☁️ 云下载</button>
+                <button class="btn btn-primary" onclick="uploadSettingsCloud(this)">☁️ 云上传</button>
+                <button class="btn btn-primary" onclick="downloadSettingsCloudOverwrite(this)">☁️ 云下载</button>
                 <span id="settings-dirty" style="font-size:12px; color:#b45309; align-self:center;"></span>
             </div>
             <div id="settings-list"></div>
@@ -398,6 +400,15 @@
         let cloudConfig = JSON.parse(localStorage.getItem('cloudConfig') || '{}');
         let cloudMeta = JSON.parse(localStorage.getItem('cloudMeta') || '{}');
         let cloudWritePermit = false;
+        let stockSyncing = false;
+        const deletionKey='lw5.stock.pending-removals.v1';
+        function pendingDeletions() {return JSON.parse(localStorage.getItem(deletionKey)||'[]');}
+        function acknowledgeDeletions(rows,kind) {
+            const sent=new Set(rows.filter(row=>row.item_meta?.removed).map(row=>row.item_meta.removalId));
+            if(!sent.size) return;
+            const next=pendingDeletions().map(d=>sent.has(d.removalId)?{...d,pending:d.pending.filter(k=>k!==kind)}:d);
+            localStorage.setItem(deletionKey,JSON.stringify(next.filter(d=>d.pending.length)));
+        }
 
         const DEFAULT_CLOUD_CONFIG = {
             url: 'https://lrtglriomkxjxmxpzivj.supabase.co',
@@ -507,54 +518,107 @@
             return `${root}:${kind}`;
         }
 
-        function toInventoryCloudRows() {
-            return inventory.map(item => ({
-                household_id: cloudArchiveId('inventory'),
-                item_name: item.name,
-                qty: Number(item.qty || 0),
-                updated_at: new Date().toISOString()
+        function validDate(value) {
+            return typeof value==='string' && Number.isFinite(Date.parse(value));
+        }
+
+        function stockRows(kind) {
+            if(new Set(inventory.map(item=>item.name.trim())).size!==inventory.length)
+                throw new Error('有同名物品，请先整理名称后上传。');
+            if(kind==='settings' && inventory.some(i=>!Number.isFinite(i.daysPerUnit)||i.daysPerUnit<=0))
+                throw new Error('请先为每项物品填写有效的消耗天数。');
+            const rows=inventory.map(item=>({
+                household_id:cloudArchiveId(kind),
+                item_name:item.name,
+                qty:kind==='settings'?Number(item.daysPerUnit):Number(item.qty),
+                updated_at:new Date().toISOString(),
+                item_meta:{
+                    id:item.id || 'name:'+item.name.trim(),
+                    unit:item.unit, daysPerUnit:item.daysPerUnit,
+                    countedAt:validDate(item.lastUpdated)?item.lastUpdated:null
+                }
             }));
+            const activeNames=new Set(rows.map(r=>r.item_name.trim()));
+            for(const d of pendingDeletions()){
+                if(!d.pending.includes(kind) || activeNames.has(d.name)) continue;
+                rows.push({household_id:cloudArchiveId(kind),item_name:d.name,qty:0,
+                    updated_at:new Date().toISOString(),item_meta:{id:d.id,removed:true,removalId:d.removalId}});
+            }
+            return rows;
         }
 
-        function toSettingsCloudRows() {
-            return inventory.map(item => ({
-                household_id: cloudArchiveId('settings'),
-                item_name: item.name,
-                qty: Number(item.daysPerUnit || 0),
-                updated_at: new Date().toISOString()
-            }));
+        async function readStockRows(kind) {
+            const client=getSupabaseClient(),rows=[];
+            let total=null;
+            do {
+                const {data,error,count}=await client.from('stock_items').select('*',{count:'exact'})
+                    .eq('household_id',cloudArchiveId(kind)).order('item_name')
+                    .range(rows.length,rows.length+499);
+                if(error) throw error;
+                if(!Array.isArray(data) || !Number.isSafeInteger(count) || count<0 ||
+                   (total!==null && total!==count) || (!data.length && rows.length<count))
+                    throw new Error('未取得完整库存，请重新下载。');
+                total=count;
+                rows.push(...data);
+            } while(rows.length<total);
+            if(rows.length!==total || new Set(rows.map(row=>row.item_name)).size!==rows.length)
+                throw new Error('云端库存正在变动或含有重名项目，请核对后重新下载。');
+            return rows;
         }
 
-        function normName(v) {
-            return String(v || '').trim();
+        function mergeCloudStock(rows,kind) {
+            const next=inventory.map(item=>({...item})), changes=[];
+            const pending=pendingDeletions();
+            const ids=new Map(next.filter(i=>i.id).map(i=>[i.id,i]));
+            const names=new Map(next.map(i=>[i.name.trim(),i]));
+            for(const row of rows){
+                const name=typeof row.item_name==='string'?row.item_name.trim():'';
+                const qty=Number(row.qty),meta=row.item_meta || {};
+                if(meta.removed){
+                    const item=ids.get(meta.id) || names.get(name);
+                    if(item && (!item.id || item.id===meta.id)){
+                        const index=next.indexOf(item);
+                        if(index>=0){next.splice(index,1);changes.push('移除 '+name);}
+                    }
+                    continue;
+                }
+                if(pending.some(d=>d.name===name && (!meta.id || d.id===meta.id))) continue;
+                if(!name || row.qty==null || !Number.isFinite(qty) || qty<0 || (kind==='settings' && !qty))
+                    throw new Error('云端库存含有无效项目，请核对后再下载。');
+                const existing=ids.get(meta.id) || names.get(name);
+                const item=existing || {name,unit:typeof meta.unit==='string'?meta.unit:'件',qty:0,daysPerUnit:null,lastUpdated:null};
+                if(!existing){next.push(item);changes.push('新增 '+name);}
+                item.id=typeof meta.id==='string' && meta.id ? meta.id : item.id || 'name:'+name;
+                item.name=name;
+                const previousUnit=item.unit,previousDays=item.daysPerUnit,previousDate=item.lastUpdated;
+                const itemChanges=[];
+                if(typeof meta.unit==='string' && meta.unit.trim()) item.unit=meta.unit;
+                if(kind==='settings'){
+                    if(existing && item.daysPerUnit!==qty) itemChanges.push('每单位 '+(item.daysPerUnit??'未设')+' → '+qty+' 天');
+                    item.daysPerUnit=qty;
+                }else{
+                    if(existing && item.qty!==qty) itemChanges.push(item.qty+' → '+qty+' '+item.unit);
+                    if(validDate(meta.countedAt)) item.lastUpdated=meta.countedAt;
+                    else if(!existing || item.qty!==qty || Object.hasOwn(meta,'countedAt')) item.lastUpdated=null;
+                    item.qty=qty;
+                    if(Number.isFinite(meta.daysPerUnit) && meta.daysPerUnit>0) item.daysPerUnit=meta.daysPerUnit;
+                }
+                if(existing && item.unit!==previousUnit) itemChanges.push('单位改为'+item.unit);
+                if(existing && kind==='inventory' && item.daysPerUnit!==previousDays) itemChanges.push('调整消耗速度');
+                if(existing && kind==='inventory' && item.lastUpdated!==previousDate) itemChanges.push('更新盘点日期');
+                if(itemChanges.length) changes.push(name+'：'+itemChanges.join('，'));
+                names.set(name,item); ids.set(item.id,item);
+            }
+            return {next,changes};
         }
 
-        function applyInventoryRows(rows) {
-            if (!Array.isArray(rows)) return;
-            const qtyByName = new Map(rows.map(r => [normName(r.item_name), Number(r.qty || 0)]));
-            inventory = inventory.map(item => {
-                const k = normName(item.name);
-                return {
-                    ...item,
-                    qty: qtyByName.has(k) ? Number(qtyByName.get(k)) : 0,
-                    lastUpdated: item.lastUpdated || null
-                };
-            });
+        function acceptStockDownload(rows,kind) {
+            const {next,changes}=mergeCloudStock(rows,kind);
+            if(changes.length && !confirm('下载将更新本机'+(kind==='inventory'?'库存':'消耗设置')+'，共 '+changes.length+' 项变动。仅在本机的物品会保留。\n'+changes.slice(0,5).join('\n')+(changes.length>5?'\n…':'')+'\n继续下载？')) return false;
+            localStorage.setItem('inventory',JSON.stringify(next));
+            inventory=next;
+            return true;
         }
-
-        function applySettingsRows(rows) {
-            if (!Array.isArray(rows)) return;
-            const daysByName = new Map(rows.map(r => [normName(r.item_name), Number(r.qty || 0)]));
-            inventory = inventory.map(item => {
-                const k = normName(item.name);
-                return {
-                    ...item,
-                    daysPerUnit: daysByName.has(k) ? Number(daysByName.get(k)) : item.daysPerUnit,
-                    lastUpdated: item.lastUpdated || null
-                };
-            });
-        }
-
         // 本地持久化（绝不触发云写）
         function saveLocalOnly() {
             localStorage.setItem('inventory', JSON.stringify(inventory));
@@ -570,12 +634,14 @@
             if (!isCloudEnabled()) ensureCloudConfig();
             try {
                 const sb = getSupabaseClient();
+                const rows=stockRows('inventory');
                 cloudWritePermit = true;
                 const { error } = await sb
                     .from('stock_items')
-                    .upsert(toInventoryCloudRows(), { onConflict: 'household_id,item_name' });
+                    .upsert(rows, { onConflict: 'household_id,item_name' });
                 cloudWritePermit = false;
                 if (error) throw error;
+                acknowledgeDeletions(rows,'inventory');
                 cloudMeta.lastUploadAt = new Date().toISOString();
                 saveCloudMeta();
                 renderCloudMeta();
@@ -583,7 +649,7 @@
                 return true;
             } catch (e) {
                 cloudWritePermit = false;
-                setCloudStatus('库存列表云上传失败：' + ((e && e.message) || '请检查配置/表结构'));
+                setCloudStatus('库存列表云上传失败：' + (e?.message?.includes('item_meta')?'请管理员执行仓储元数据迁移后重试。':e.message || '请检查配置/表结构'));
                 return false;
             }
         }
@@ -591,18 +657,12 @@
         async function pullInventoryFromCloud() {
             if (!isCloudEnabled()) ensureCloudConfig();
             try {
-                const sb = getSupabaseClient();
-                const { data, error } = await sb
-                    .from('stock_items')
-                    .select('item_name,qty,updated_at')
-                    .eq('household_id', cloudArchiveId('inventory'));
-                if (error) throw error;
+                const data=await readStockRows('inventory');
                 if (!Array.isArray(data) || data.length === 0) {
                     setCloudStatus('库存列表云端暂无数据（本地数据未改动）');
                     return false;
                 }
-                applyInventoryRows(data);
-                saveLocalOnly();
+                if (!acceptStockDownload(data,'inventory')) {setCloudStatus('已取消库存下载。');return false;}
                 renderInventory();
                 renderSettings();
                 cloudMeta.lastDownloadAt = new Date().toISOString();
@@ -624,12 +684,14 @@
             if (!isCloudEnabled()) ensureCloudConfig();
             try {
                 const sb = getSupabaseClient();
+                const rows=stockRows('settings');
                 cloudWritePermit = true;
                 const { error } = await sb
                     .from('stock_items')
-                    .upsert(toSettingsCloudRows(), { onConflict: 'household_id,item_name' });
+                    .upsert(rows, { onConflict: 'household_id,item_name' });
                 cloudWritePermit = false;
                 if (error) throw error;
+                acknowledgeDeletions(rows,'settings');
                 cloudMeta.lastUploadAt = new Date().toISOString();
                 saveCloudMeta();
                 renderCloudMeta();
@@ -637,7 +699,7 @@
                 return true;
             } catch (e) {
                 cloudWritePermit = false;
-                setCloudStatus('消耗设置云上传失败：' + ((e && e.message) || '请检查配置/表结构'));
+                setCloudStatus('消耗设置云上传失败：' + (e?.message?.includes('item_meta')?'请管理员执行仓储元数据迁移后重试。':e.message || '请检查配置/表结构'));
                 return false;
             }
         }
@@ -645,18 +707,12 @@
         async function pullSettingsFromCloud() {
             if (!isCloudEnabled()) ensureCloudConfig();
             try {
-                const sb = getSupabaseClient();
-                const { data, error } = await sb
-                    .from('stock_items')
-                    .select('item_name,qty,updated_at')
-                    .eq('household_id', cloudArchiveId('settings'));
-                if (error) throw error;
+                const data=await readStockRows('settings');
                 if (!Array.isArray(data) || data.length === 0) {
                     setCloudStatus('消耗设置云端暂无数据（本地数据未改动）');
                     return false;
                 }
-                applySettingsRows(data);
-                saveLocalOnly();
+                if (!acceptStockDownload(data,'settings')) {setCloudStatus('已取消设置下载。');return false;}
                 renderInventory();
                 renderSettings();
                 cloudMeta.lastDownloadAt = new Date().toISOString();
@@ -678,8 +734,17 @@
             }
         }
 
-        async function cloudUploadStock() {
-            const btn = (typeof event !== 'undefined' && event && event.currentTarget) ? event.currentTarget : null;
+        async function runStockSync(action,btn) {
+            if(stockSyncing) return;
+            stockSyncing=true;
+            try {return await action(btn);} finally {stockSyncing=false;}
+        }
+        function cloudUploadStock(btn){return runStockSync(cloudUploadStockAction,btn);}
+        function cloudDownloadStock(btn){return runStockSync(cloudDownloadStockAction,btn);}
+        function uploadSettingsCloud(btn){return runStockSync(uploadSettingsCloudAction,btn);}
+        function downloadSettingsCloudOverwrite(btn){return runStockSync(downloadSettingsCloudOverwriteAction,btn);}
+
+        async function cloudUploadStockAction(btn) {
             if (btn?.disabled) return;
             if (!confirm('确认要把“库存列表”当前数据上传并覆盖云端吗？')) return false;
             haptic(20);
@@ -694,8 +759,7 @@
             return ok;
         }
 
-        async function cloudDownloadStock() {
-            const btn = (typeof event !== 'undefined' && event && event.currentTarget) ? event.currentTarget : null;
+        async function cloudDownloadStockAction(btn) {
             haptic(20);
             flashTap(btn);
             const done = setBtnLoading(btn, '☁️ 下载中…');
@@ -705,19 +769,23 @@
             if (ok) { haptic(25); done('is-ok','✅ 已下载',900); }
             else { haptic(40); done('is-err','❌ 下载失败',1100); }
             if(ok) setCloudStatus('库存列表云下载成功 ✅｜'+ts);
-            alert(ok ? `☁️ 库存列表云下载成功，已刷新本地数据\n下载时间：${ts}` : '☁️ 库存列表云端暂无可下载数据（或拉取失败）');
+            if(ok) alert(`☁️ 库存列表云下载成功，已刷新本地数据\n下载时间：${ts}`);
         }
 
         // 计算预计用完日期
-        function calculateExhaustDate(qty, daysPerUnit) {
-            if (qty <= 0) return null;
-            const daysLeft = qty * daysPerUnit;
-            const exhaustDate = new Date();
-            exhaustDate.setDate(exhaustDate.getDate() + daysLeft);
-            return {
-                daysLeft: Math.round(daysLeft),
-                date: exhaustDate.toLocaleDateString('zh-CN')
-            };
+        function dayNumber(date) {
+            return Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000;
+        }
+
+        function calculateExhaustDate(item, today=new Date()) {
+            if (!(item.qty>0) || !(item.daysPerUnit>0) || !validDate(item.lastUpdated)) return null;
+            const start=new Date(item.lastUpdated);
+            start.setDate(start.getDate()+Math.ceil(item.qty*item.daysPerUnit));
+            return {daysLeft:Math.max(0,dayNumber(start)-dayNumber(today)),date:start.toLocaleDateString('zh-CN')};
+        }
+
+        function escapeText(value) {
+            return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
         }
 
         function formatRecordedAt(ts) {
@@ -728,8 +796,9 @@
         }
 
         // 获取库存状态
-        function getStockStatus(daysLeft) {
-            if (daysLeft === null || daysLeft <= 0) return { class: 'stock-danger', text: '已用完' };
+        function getStockStatus(item, daysLeft) {
+            if(item.qty>0 && daysLeft===null) return {class:'stock-warning',text:item.daysPerUnit>0?'待盘点':'待设置消耗天数'};
+            if (!daysLeft) return { class: 'stock-danger', text: item.qty>0?'预计已用完':'无库存' };
             if (daysLeft <= 7) return { class: 'stock-danger', text: `剩${Math.round(daysLeft)}天` };
             if (daysLeft <= 30) return { class: 'stock-warning', text: `剩${Math.round(daysLeft)}天` };
             return { class: 'stock-normal', text: `剩${Math.round(daysLeft)}天` };
@@ -742,27 +811,30 @@
             
             if (inventory.length === 0) {
                 list.innerHTML = '<div class="empty-state">暂无物品，请先添加</div>';
+                select.replaceChildren(new Option('选择物品...',''));
+                document.getElementById('total-items').textContent='0';
+                document.getElementById('warning-count').textContent='';
                 return;
             }
 
             // 更新下拉菜单
             select.innerHTML = '<option value="">选择物品...</option>' + 
-                inventory.map((item, index) => `<option value="${index}">${item.name}</option>`).join('');
+                inventory.map((item, index) => `<option value="${index}">${escapeText(item.name)}</option>`).join('');
 
             // 渲染列表
             list.innerHTML = inventory.map((item, index) => {
-                const exhaust = calculateExhaustDate(item.qty, item.daysPerUnit);
-                const status = getStockStatus(exhaust ? exhaust.daysLeft : 0);
+                const exhaust = calculateExhaustDate(item);
+                const status = getStockStatus(item,exhaust?.daysLeft??null);
                 return `
                     <div class="inventory-item">
                         <div class="item-info">
-                            <div class="item-name">${item.name}</div>
-                            <div class="item-details">${item.qty} ${item.unit} | 每${item.daysPerUnit}天消耗1${item.unit} | 录入时间：${formatRecordedAt(item.lastUpdated)}</div>
+                            <div class="item-name">${escapeText(item.name)}</div>
+                            <div class="item-details">${escapeText(item.qty)} ${escapeText(item.unit)} | 每${escapeText(item.daysPerUnit)}天消耗1${escapeText(item.unit)} | 录入时间：${formatRecordedAt(item.lastUpdated)}</div>
                         </div>
                         <div class="item-stock ${status.class}">${status.text}</div>
                         ${exhaust ? `<div style="font-size:12px;color:#999;">预计${exhaust.date}用完</div>` : ''}
                         <div class="item-actions">
-                            <input type="number" id="qty-${index}" placeholder="数量" min="1" value="${item.qty}">
+                            <input type="number" id="qty-${index}" placeholder="数量" min="0" step="any" value="${escapeText(item.qty)}">
                             <button class="btn btn-primary" onclick="updateQty(${index})">更新</button>
                             <button class="btn btn-danger" onclick="deleteItem(${index})">删除</button>
                         </div>
@@ -773,7 +845,7 @@
             // 更新统计
             document.getElementById('total-items').textContent = inventory.length;
             const warningItems = inventory.filter(item => {
-                const exhaust = calculateExhaustDate(item.qty, item.daysPerUnit);
+                const exhaust = calculateExhaustDate(item);
                 return exhaust && exhaust.daysLeft <= 7;
             });
             document.getElementById('warning-count').textContent = warningItems.length > 0 
@@ -781,16 +853,23 @@
         }
 
         // 录入库存
-        function addStock() {
+        function addStock(restock = false) {
             const index = document.getElementById('restock-item').value;
-            const qty = parseInt(document.getElementById('restock-qty').value);
+            const qty = document.getElementById('restock-qty').valueAsNumber;
             
-            if (index === '' || isNaN(qty) || qty <= 0) {
+            if (index === '' || !Number.isFinite(qty) || qty < 0 || (restock && qty === 0)) {
                 alert('请选择物品并输入有效数量');
                 return;
             }
 
-            inventory[index].qty = qty;
+            const item=inventory[index];
+            if(restock && item.qty>0 && (!validDate(item.lastUpdated) || !(item.daysPerUnit>0))) {
+                alert('这项旧库存缺少盘点日期或消耗速度，请先盘点总量。');return;
+            }
+            const remaining=restock && item.qty>0
+              ? Math.max(0,item.qty - Math.max(0,dayNumber(new Date())-dayNumber(new Date(item.lastUpdated)))/item.daysPerUnit)
+              : 0;
+            item.qty=Number((remaining+qty).toFixed(6));
             inventory[index].lastUpdated = new Date().toISOString();
             saveLocalOnly();
             renderInventory();
@@ -799,8 +878,8 @@
 
         // 直接更新数量
         function updateQty(index) {
-            const qty = parseInt(document.getElementById(`qty-${index}`).value);
-            if (isNaN(qty) || qty < 0) {
+            const qty = document.getElementById(`qty-${index}`).valueAsNumber;
+            if (!Number.isFinite(qty) || qty < 0) {
                 alert('请输入有效数量');
                 return;
             }
@@ -815,14 +894,17 @@
             const name = document.getElementById('new-item-name').value.trim();
             const unit = document.getElementById('new-item-unit').value.trim();
             const daysPerUnit = parseFloat(document.getElementById('new-item-days').value);
-            const qty = parseInt(document.getElementById('new-item-qty').value) || 0;
+            const quantityInput=document.getElementById('new-item-qty');
+            const qty=quantityInput.value==='' && !quantityInput.validity.badInput ? 0 : quantityInput.valueAsNumber;
 
-            if (!name || !unit || !Number.isFinite(daysPerUnit) || daysPerUnit <= 0 || qty < 0) {
+            if (!name || !unit || !Number.isFinite(daysPerUnit) || daysPerUnit <= 0 || !Number.isFinite(qty) || qty < 0) {
                 alert('请填写名称、单位、正数消耗天数和非负数量');
                 return;
             }
 
-            inventory.push({ name, unit, daysPerUnit, qty, lastUpdated: qty > 0 ? new Date().toISOString() : null });
+            if (inventory.some(item=>item.name===name)) { alert('已有同名物品，请在库存列表中盘点或补货。');return; }
+            localStorage.setItem(deletionKey,JSON.stringify(pendingDeletions().filter(d=>d.name!==name)));
+            inventory.push({ id:crypto.randomUUID ? crypto.randomUUID() : 'name:'+name, name, unit, daysPerUnit, qty, lastUpdated: qty > 0 ? new Date().toISOString() : null });
             saveLocalOnly();
             renderInventory();
             switchTab('inventory');
@@ -837,6 +919,12 @@
         // 删除物品
         function deleteItem(index) {
             if (confirm(`确定要删除"${inventory[index].name}"吗？`)) {
+                const item=inventory[index];
+                const pending=pendingDeletions().filter(d=>d.name!==item.name);
+                pending.push({id:item.id||'name:'+item.name,name:item.name,
+                    removalId:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),
+                    pending:['inventory','settings']});
+                localStorage.setItem(deletionKey,JSON.stringify(pending));
                 inventory.splice(index, 1);
                 saveLocalOnly();
                 renderInventory();
@@ -869,7 +957,7 @@
             renderSettings();
         }
 
-        async function uploadSettingsCloud() {
+        async function uploadSettingsCloudAction(btn) {
             if (settingsDirty) {
                 const ok = confirm('检测到未本地保存改动，是否先本地保存再云上传？');
                 if (!ok) return;
@@ -888,13 +976,12 @@
             alert(ok ? '☁️ 消耗设置云上传成功' : '⚠️ 消耗设置云上传失败，请看状态提示');
         }
 
-        async function downloadSettingsCloudOverwrite() {
-            const ok = confirm('将从云端下载并覆盖“消耗设置”数据，确定继续？');
-            if (!ok) return;
+        async function downloadSettingsCloudOverwriteAction(btn) {
+            if(settingsDirty && !confirm('下载会放弃当前未保存的消耗设置。继续比较？')) return;
             const done = await pullSettingsFromCloud();
             if (done) markSettingsDirty(false);
             const ts = new Date().toLocaleString('zh-CN', { hour12: false });
-            alert(done ? `☁️ 消耗设置云下载成功\n下载时间：${ts}` : '☁️ 消耗设置云端暂无可下载数据（或拉取失败）');
+            if(done) alert(`☁️ 消耗设置云下载成功\n下载时间：${ts}`);
         }
 
         // 渲染设置页面
@@ -903,11 +990,11 @@
             settingsList.innerHTML = inventory.map((item, index) => `
                 <div class="inventory-item">
                     <div class="item-info">
-                        <div class="item-name">${item.name}</div>
-                        <div class="item-details">单位: ${item.unit}</div>
+                        <div class="item-name">${escapeText(item.name)}</div>
+                        <div class="item-details">单位: ${escapeText(item.unit)}</div>
                     </div>
                     <div class="item-actions">
-                        <input type="number" id="days-${index}" placeholder="消耗天数" step="0.1" min="0.1" value="${item.daysPerUnit}">
+                        <input type="number" id="days-${index}" placeholder="消耗天数" step="0.1" min="0.1" value="${escapeText(item.daysPerUnit)}">
                         <button class="btn btn-primary" onclick="adjustDays(${index})">调整</button>
                         <button class="btn btn-danger" onclick="deleteItem(${index})">删除</button>
                     </div>
@@ -940,11 +1027,35 @@
             }
         }
 
+        // 日期变化只刷新提醒，保留正在输入的盘点数量。
+        let renderedDay=dayNumber(new Date());
+        function checkForecastDate(){
+            const current=dayNumber(new Date());
+            if(current===renderedDay) return;
+            renderedDay=current;
+            const rows=document.querySelectorAll('#inventory-list .inventory-item');
+            let count=0;
+            rows.forEach((row,i)=>{
+                const item=inventory[i],exhaust=calculateExhaustDate(item);
+                const status=getStockStatus(item,exhaust?.daysLeft??null),badge=row.querySelector('.item-stock');
+                badge.className='item-stock '+status.class;badge.textContent=status.text;
+                if(exhaust && exhaust.daysLeft<=7) count++;
+            });
+            document.getElementById('warning-count').textContent=count?'⚠️ '+count+'项7天内用完':'';
+        }
+        function scheduleMidnight(){
+            const next=new Date();next.setHours(24,0,0,50);
+            setTimeout(()=>{checkForecastDate();scheduleMidnight();},next-Date.now());
+        }
+        window.addEventListener('pageshow',checkForecastDate);
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkForecastDate();});
+        scheduleMidnight();
+
         // 初始化
         ensureCloudConfig();
         renderInventory();
         renderCloudMeta();
-        setCloudStatus('当前：本地保存模式（仅点击“云上传”才会写入云端）｜build 2026-03-09-UPLOAD-RESTORED');
+        setCloudStatus('当前使用本机库存。');
 
     </script>
 </body>

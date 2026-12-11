@@ -1,4 +1,4 @@
-import {segments,TAU} from './wheel-core.js';
+import {segments,TAU,makeWheelTexture} from './wheel-core.js';
 import {RoulettePhysics} from './physics.js';
 import {Soundtrack} from './audio.js';
 import {attachRoomMotion} from './room-motion.js';
@@ -19,30 +19,44 @@ reduceQuery.addEventListener('change',e=>{reduced=e.matches;renderPrefs()});
 function cryptorandom(){if(globalThis.crypto?.getRandomValues){const b=new Uint32Array(1);crypto.getRandomValues(b);return b[0]/4294967296}return Math.random()}
 function setStatus(text){$('status').replaceChildren();const dot=document.createElement('span');dot.className='status-dot';$('status').append(dot,document.createTextNode(text))}
 function drawFallback(){const c=$('fallbackCanvas').getContext('2d');c.clearRect(0,0,900,900);c.save();c.translate(450,450);c.rotate(angle);c.drawImage(fallbackTexture,-279.45,-279.45,558.9,558.9);c.restore();const p=simulation.ball.position;c.beginPath();c.arc(450+p.x*115,450-p.z*115,13,0,TAU);c.fillStyle='#fff5d6';c.shadowColor='#ffe1a4';c.shadowBlur=12;c.fill();c.shadowBlur=0;}
+for(const button of document.querySelectorAll('[data-light]')){
+ button.addEventListener('click',()=>{
+  history.replaceState(history.state,'','#light');
+  location.reload();
+ });
+}
 $('loadingRetry').addEventListener('click',()=>{ $('loadingRetry').disabled=true; location.reload(); });
 async function init(){
+ const light=location.hash==='#light';
  const slowTimer=setTimeout(()=>{
-  $('loadingMark').querySelector('span').textContent='加载较慢，请检查网络';
+  $('loadingMark').querySelector('span').textContent='加载较慢，可以切换轻量转盘';
   $('loadingRetry').hidden=false;
  },12000);
  try{
-  const {WheelScene,makeWheelTexture}=await import('./scene.js');
-  fallbackTexture=makeWheelTexture(900);
-  try{
-   scene=new WheelScene($('scene'),{reduced,onStart:startSpin,onEnter:enterWheel,onArrive:activateControls});
+  if(!light){
+   const {WheelScene}=await import('./scene.js');
    try{
-    await scene.room.ready;
-    scene.renderer.shadowMap.needsUpdate=true;
-    $('scene').dataset.detailedAssets='loaded';
-   }catch(assetError){
-    console.warn('Spatial room did not load.',assetError);
-    $('scene').dataset.detailedAssets='unavailable';
-    $('roomHint').textContent='房间素材加载失败，请刷新重试';
+    scene=new WheelScene($('scene'),{reduced,onStart:startSpin,onEnter:enterWheel,onArrive:activateControls});
+    try{
+     await scene.room.ready;
+     scene.renderer.shadowMap.needsUpdate=true;
+     $('scene').dataset.detailedAssets='loaded';
+    }catch(assetError){
+     console.warn('Spatial room did not load.',assetError);
+     $('scene').dataset.detailedAssets='unavailable';
+     $('roomHint').textContent='房间素材未完全加载，仍可走近轮盘或使用轻量转盘';
+    }
+   }catch(error){
+    console.warn('3D unavailable; using the accessible canvas wheel.',error);
+    scene=null;
    }
-  }catch(error){
-   console.warn('3D unavailable; using the accessible canvas wheel.',error);
-   scene=null;
-   $('scene').replaceChildren();$('fallbackWheel').hidden=false;$('resetView').hidden=true;drawFallback();
+  }
+  if(!scene){
+   fallbackTexture=makeWheelTexture(900);
+   $('scene').replaceChildren();
+   $('fallbackWheel').hidden=false;
+   $('resetView').hidden=true;
+   drawFallback();
   }
  }catch(error){
   console.error('Wheel could not load',error);

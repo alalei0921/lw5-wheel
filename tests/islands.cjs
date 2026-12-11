@@ -105,7 +105,7 @@ test('v58 journal preserves v57 records and explicit save boundaries', { timeout
     await page.goto(ORIGIN + '/islands/');
     await page.waitForFunction(() => window.LW5Journal?.getState().ready && window.LW5Journal.getState().sceneFailed);
 
-    await t.test('legacy read is unchanged; WebGL fallback keeps notes editable and scores read-only', async () => {
+    await t.test('legacy read is unchanged; WebGL fallback edits scores and notes only in the draft', async () => {
       assert.deepEqual(await readDatabase(page), { state: seed, backup: undefined });
       await openLegacy(page);
       assert.equal(await page.locator('#trip-island').inputValue(), seed.records[0].island);
@@ -113,7 +113,14 @@ test('v58 journal preserves v57 records and explicit save boundaries', { timeout
       assert.match(await page.locator('#scene-state').innerText(), /文字记录仍可编辑并保存/);
       assert.equal(await page.locator('#value-scenery').innerText(), '未评');
       assert.equal(await page.locator('#value-transport').innerText(), '3');
-      assert.equal(await page.locator('#rating-scenery').getAttribute('aria-disabled'), 'true');
+      const selector=page.locator('#rating-scenery select');
+      assert.equal(await selector.isEnabled(),true);
+      await selector.selectOption('0');
+      assert.equal(await page.locator('#value-scenery').innerText(),'0');
+      await page.locator('#unset-scenery').click();
+      assert.equal(await selector.inputValue(),'');
+      await selector.selectOption('2.5');
+      assert.equal(await page.locator('#value-scenery').innerText(),'2.5');
       assert.equal(await page.locator('#subject-note').isEditable(), true);
       assert.deepEqual(await page.evaluate(() => window.__journalTransactions), []);
     });
@@ -130,7 +137,7 @@ test('v58 journal preserves v57 records and explicit save boundaries', { timeout
       assert.deepEqual(result.state.legacyEnvelope, seed.legacyEnvelope);
       assert.deepEqual(result.state.records.find(record => record.id === seed.records[1].id), seed.records[1]);
       assert.deepEqual(saved, { ...seed.records[0], note: '已确认的测试旅行备注', updatedAt: saved.updatedAt,
-        subjects: seed.records[0].subjects.map((subject, index) => index ? subject : { ...subject, note: '已确认的测试海岛备注' }) });
+        subjects: seed.records[0].subjects.map((subject, index) => index ? subject : { ...subject, ratings:[2.5,...subject.ratings.slice(1)], note: '已确认的测试海岛备注' }) });
       assert.ok(Number.isFinite(Date.parse(saved.updatedAt)));
       const transactions = await page.evaluate(() => window.__journalTransactions);
       assert.equal(transactions.length, 1);
@@ -165,6 +172,18 @@ test('v58 journal preserves v57 records and explicit save boundaries', { timeout
       assert.deepEqual(result.current.records.find(record => record.id === seed.records[0].id).subjects[0].ratings.slice(0, 2), [0, null]);
       assert.equal(result.invalidDateRejected, true);
       assert.deepEqual((await readDatabase(page)).backup, seed);
+    });
+
+    await t.test('previously exported backups over 2,000 records and 10 MB round-trip', async () => {
+      const sizes = await page.evaluate(async sample => {
+        const store = await import('./journal-store.js');
+        const records = Array.from({length:2001}, (_,i) => ({...sample, id:'test-trip-'+i, note:'x'.repeat(5000)}));
+        const text=JSON.stringify(store.exportBackup(records));
+        const imported=store.merge([],store.parseBackup(text));
+        return [text.length, imported.length, imported.at(-1).id];
+      },seed.records[1]);
+      assert.ok(sizes[0]>10000000);
+      assert.deepEqual(sizes.slice(1),[2001,'test-trip-2000']);
     });
 
     await t.test('another tab wins revision check; stale UI draft cannot overwrite it', async () => {

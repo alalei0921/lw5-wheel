@@ -52,7 +52,22 @@ test('offline manifest covers every module and shared asset without eager heavy 
   const media=s.installed.filter(url=>url.includes('.m4a')||url.includes('.mp4')||url.includes('/lights-film/')||url.includes('room-data'));
   assert.deepEqual(media,[]);
   assert(s.installed.includes(scope+'smart-home/lights-preview.html'));
-  for(const file of ['shared/lights-on-v1.js?ui=90','shared/lights-on-v1.css?ui=78','shared/lights-on-universe.js?scene=95','shared/lights-on-universe.css'])assert(s.installed.includes(scope+file));
+  for(const file of ['shared/lights-on-v1.js?ui=97','shared/lights-on-v1.css?ui=78','shared/lights-on-universe.js?scene=95','shared/lights-on-universe.css'])assert(s.installed.includes(scope+file));
+});
+
+test('the three scenes share the same two offline library files',async()=>{
+  const s=setup(), cache=await s.caches.open(s.name);
+  s.setNetwork(async()=>{throw new Error('offline');});
+  for(const file of ['three.module.min.js','three.core.min.js']){
+    const shared=fs.readFileSync(path.join(root,'vendor',file),'utf8');
+    await cache.put(scope+'vendor/'+file,response(shared));
+    for(const module of ['islands','wheel']){
+      const alias=module+'/vendor/'+file;
+      assert.equal(fs.readFileSync(path.join(root,alias),'utf8'),shared);
+      assert.equal(await (await s.event('fetch',s.request(alias,{mode:'cors'}))).text(),shared);
+    }
+  }
+  assert.equal(s.calls,0);
 });
 
 test('activation only removes older LW5 caches, not unrelated apps',async()=>{
@@ -60,10 +75,12 @@ test('activation only removes older LW5 caches, not unrelated apps',async()=>{
   await s.event('activate');assert.deepEqual([...s.stores.keys()],['other-app',s.name]);
 });
 
-test('HTML is network-first, normalized timestamp links share their offline copy',async()=>{
+test('installed HTML keeps its release across timestamp links until the replacement worker activates',async()=>{
   const s=setup();let r=await s.event('fetch',s.request('stock/?v=123&ts=456'));
   assert.equal(await r.text(),'new page');
   assert(s.stores.get(s.name).has(scope+'stock/'));
+  s.setNetwork(async()=>response('uninstalled next release'));
+  assert.equal(await (await s.event('fetch',s.request('stock/?theme=test'))).text(),'new page');
   s.setNetwork(async()=>{throw new Error('offline');});
   r=await s.event('fetch',s.request('stock/?v=789'));
   assert.equal(await r.text(),'new page');
@@ -82,6 +99,15 @@ test('assets are cached; APIs, writes, ranges and other origins never intercepte
   await s.event('fetch',req);await s.event('fetch',req);assert.equal(s.calls,1);
   for(const req of [s.request('assets/lights-film/demo-v1.mp4'),s.request('assets/lights-film/v1/level-09.mp4'),s.request('api/status'),s.request('x',{method:'POST'}),s.request('x',{headers:new Headers({range:'bytes=0-1'})}),s.request('https://other.test/x'),s.request('../other/index.html')])assert.equal(await s.event('fetch',req),undefined);
   assert.equal(s.calls,1);
+});
+
+test('cold offline script reads use the exact preinstalled version',async()=>{
+  const s=setup(), cache=await s.caches.open(s.name);
+  await cache.put(scope+'shared/dog-status-v1.js?v=84',response('precached status'));
+  s.setNetwork(async()=>{throw new Error('offline');});
+  const r=await s.event('fetch',s.request('shared/dog-status-v1.js?v=84',{mode:'cors'}));
+  assert.equal(await r.text(),'precached status');
+  assert.equal(s.calls,0);
 });
 
 test('shared calendar routes and callback URLs bypass the offline cache',async()=>{

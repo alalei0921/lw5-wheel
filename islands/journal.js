@@ -61,25 +61,40 @@ function syncHeader(){
  const subject=currentSubject();$('#scene-subtitle').textContent=subject?selectedLabel(subject,draft.subjects.indexOf(subject)):'一座岛，一段旅程。';
 }
 function context(){return draft&&currentSubject()?{recordId:draft.id,subjectKey:activeSubjectKey,generation:selectionGeneration}:null;}
-function showPreservedRatings(values){
+function showBasicRatings(values){
  if(!fallbackRadar){
   fallbackRadar=createRadar($('#radar'),RATING_DIMENSIONS);
-  const description=$('#ratings-panel .section-heading p');description.id='ratings-unavailable';description.setAttribute('role','status');
-  description.textContent='小岛暂时无法显示，评分暂不可调整。下面保留当前对象的已有评分；文字与备注仍可编辑并保存。';
+  $('#ratings-panel .section-heading p').textContent='选择星级后，点击确认保存。';
+  for(const [index,{key,label}] of RATING_DIMENSIONS.entries()){
+   const host=$('#rating-'+key),select=document.createElement('select');
+   select.setAttribute('aria-label',label+'评分');
+   select.append(option('','未评'));
+   for(let half=0;half<=10;half++)select.append(option(String(half/2),half/2+' 星'));
+   const change=value=>{
+    const subject=currentSubject();
+    if(!subject||busy)return;
+    subject.ratings[index]=value;
+    syncScene();
+    noteChanged();
+   };
+   select.addEventListener('change',()=>change(select.value===''?null:Number(select.value)));
+   host.replaceChildren(select);
+   host.closest('.dimension-row').querySelector('.dimension-status').textContent='选择星级';
+   $('#unset-'+key).onclick=()=>change(null);
+  }
  }
  for(const key of dimensionKeys){
-  const value=values[key],host=$('#rating-'+key),output=$('#value-'+key),row=host.closest('.dimension-row');
-  host.textContent='只读评分';host.classList.add('rating-readonly');host.inert=true;host.setAttribute('aria-disabled','true');
-  host.dataset.unrated=String(value===null);row.dataset.unrated=String(value===null);
-  output.textContent=value===null?'未评':String(value);output.dataset.unrated=String(value===null);
-  row.querySelector('.dimension-status').textContent=value===null?'这个维度尚未评分':'原有评分已保留';
-  $('#unset-'+key).disabled=true;
+  const value=values[key],output=$('#value-'+key);
+  $('#rating-'+key+' select').value=value===null?'':String(value);
+  $('#unset-'+key).setAttribute('aria-pressed',String(value===null));
+  output.textContent=value===null?'未评':String(value);
+  output.dataset.unrated=String(value===null);
  }
  fallbackRadar.update(values);
 }
 function syncScene(){
  const subject=currentSubject(),values=Object.fromEntries(dimensionKeys.map((key,index)=>[key,subject?.ratings[index]??null]));
- if(!scene){if(sceneFailed)showPreservedRatings(values);return;}
+ if(!scene){if(sceneFailed)showBasicRatings(values);return;}
  scene.restore(values,{enabled:!!draft&&!busy,context:context()});
 }
 function updateEnabled(){
@@ -208,7 +223,6 @@ async function exportRecords(){
 async function importRecords(file){
  if(!file||!ready||busy)return;
  try{
-  if(file.size>10000000)throw Error('备份文件过大，请选择 10 MB 以内的手记备份。');
   const incoming=localStore.parseBackup(await file.text());
   if(!await guardDraft({copy:'导入备份前，要先保存当前修改吗？'}))return;
   if(!confirm(`导入 ${incoming.length} 段旅行？已保存的内容不会被覆盖；同一记录有差异时，会保留冲突副本。`))return;
@@ -265,7 +279,7 @@ async function requestClose(){
 }
 window.addEventListener('beforeunload',event=>{if(!permitDeparture&&(dirty()||busy)){event.preventDefault();event.returnValue='';}});
 sceneReady.then(api=>{scene=api;syncScene();message($('#scene-state'),'');}).catch(()=>{
- sceneFailed=true;message($('#scene-state'),'小岛暂时没有加载好，文字记录仍可编辑并保存。','error');
+ sceneFailed=true;message($('#scene-state'),'小岛暂时没有加载好，评分和文字记录仍可编辑并保存。','error');
  syncScene();
  for(const id of['marine-replay','reset'])$('#'+id).disabled=true;
 });

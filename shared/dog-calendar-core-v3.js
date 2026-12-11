@@ -182,10 +182,14 @@
       const duration = spans[i];
       if (index < duration) {
         const mood = MOODS[i];
-        const next = MOODS[(i + 1) % 4], previous = MOODS[(i + 3) % 4];
-        let wash = mood.wash;
-        if (index === duration - 1) wash = mix(mood.wash, next.wash, 0.32);
-        else if (index === 0) wash = mix(mood.wash, previous.wash, 0.32);
+        // Soften up to three forecast days on either side of a phase boundary.
+        // A one-day phase keeps its own identifiable color.
+        const left = index < duration / 2;
+        const neighbor = (i + (left ? MOODS.length - 1 : 1)) % MOODS.length;
+        const width = Math.min(3, duration / 2, spans[neighbor] / 2);
+        const distanceToEdge = (left ? index : duration - 1 - index) + 0.5;
+        const blend = Math.max(0, 0.5 * (1 - distanceToEdge / width));
+        const wash = blend ? mix(mood.wash, MOODS[neighbor].wash, blend) : mood.wash;
         return { mood, kind: demo ? 'demo' : 'forecast', wash };
       }
       index -= duration;
@@ -205,6 +209,18 @@
       throw error;
     }
     if (name === 'lw5_dog_flow_read' || name === 'lw5_dog_flow_save') {
+      if (name === 'lw5_dog_flow_read' && payload.p_through && body && Object.hasOwn(body, 'rows')) {
+        const dates = new Set();
+        if (body.start !== payload.p_date || body.through !== payload.p_through || !Array.isArray(body.rows) ||
+            body.rows.length > apart(body.through, body.start) + 1) throw new Error('经量范围未能核对。');
+        for (const row of body.rows) {
+          if (!validKey(row?.date) || row.date < body.start || row.date > body.through || dates.has(row.date) ||
+              !Number.isSafeInteger(row.revision) || row.revision < 1 ||
+              !['light','medium','heavy'].includes(row.flow)) throw new Error('经量记录未能核对。');
+          dates.add(row.date);
+        }
+        return body;
+      }
       const expected = payload.p_revision;
       if (!body || body.date !== payload.p_date ||
           !Number.isSafeInteger(body.revision) || body.revision < 0 ||

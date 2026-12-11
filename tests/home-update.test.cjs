@@ -13,13 +13,16 @@ assert.equal(handlers.length, 1, 'Expected exactly one one-click-update handler'
 const handlerSource = handlers[0][0];
 const now = Date.parse('2026-10-12T14:16:04Z');
 
-function setup({ online = true, href = 'https://example.test/lw5-wheel/index.html?lang=zh&v=old#home', fetchCheck = async () => ({ ok: true }) } = {}) {
+function setup({ online = true, href = 'https://example.test/lw5-wheel/index.html?lang=zh&v=old#home', fetchCheck = async () => ({ ok: true }), installState = 'activated' } = {}) {
   const calls = { checks: [], notifications: [], unregister: [], cacheDeletes: [], storage: [], navigations: [], registrationReads: 0, cacheReads: 0, forbiddenNetwork: [] };
   const scope = new URL('./', href).href;
-  const registrations = [scope, 'https://example.test/another-app/', scope + 'nested/'].map(registrationScope => ({
-    scope: registrationScope,
-    unregister: async () => { calls.unregister.push(registrationScope); return true; },
-  }));
+  const registration = new EventTarget();
+  const installing = Object.assign(new EventTarget(), {state:installState});
+  registration.active = Object.assign(new EventTarget(), {state:'activated'});
+  registration.update = async () => {
+    registration.installing = installing;
+    registration.dispatchEvent(new Event('updatefound'));
+  };
   const cacheNames = ['lw5-home-v58-island-journal-3d', 'lw5-home-v59-light-7of9', 'another-app-v1', 'other-lw5-home-cache'];
   const caches = {
     keys: async () => { calls.cacheReads += 1; return [...cacheNames]; },
@@ -46,8 +49,8 @@ function setup({ online = true, href = 'https://example.test/lw5-wheel/index.htm
     fetch: failNetwork,
   };
   const globals = {
-    window, caches, location, URL,
-    navigator: { onLine: online, serviceWorker: { getRegistrations: async () => { calls.registrationReads += 1; return registrations; } } },
+    window, caches, location, URL, setTimeout, clearTimeout,
+    navigator: { onLine: online, serviceWorker: { register: async (url) => { assert.equal(url,'./sw.js'); calls.registrationReads += 1; return registration; } } },
     document: { getElementById: id => { assert.equal(id, 'updateBtn'); return button; } },
     Date: class extends Date { static now() { return now; } },
     fetch: failNetwork,
@@ -62,7 +65,7 @@ function setup({ online = true, href = 'https://example.test/lw5-wheel/index.htm
   }
   vm.runInNewContext(handlerSource, globals, { filename: 'index.html:update-handler', timeout: 1000 });
   assert.equal(typeof click, 'function');
-  return { calls, button, click, location, scope, cacheNames };
+  return { calls, button, click, location, scope, cacheNames, installing };
 }
 
 function assertNoStorageOrNetwork(s) {
@@ -79,7 +82,7 @@ function assertNoCleanupOrNavigation(s) {
   assertNoStorageOrNetwork(s);
 }
 
-test('successful update removes only the exact-scope worker and LW5 caches, preserving data and URL context', async () => {
+test('successful update waits for activation and retains the previous installation until handoff', async () => {
   const s = setup();
   await s.click();
   assert.equal(s.calls.checks.length, 1);
@@ -87,10 +90,10 @@ test('successful update removes only the exact-scope worker and LW5 caches, pres
   assert.equal(s.calls.checks[0].options.cache, 'no-store');
   assert.equal(s.calls.checks[0].options.timeoutMs, 10000);
   assert.equal(s.calls.registrationReads, 1);
-  assert.deepEqual(s.calls.unregister, [s.scope]);
-  assert.equal(s.calls.cacheReads, 1);
-  assert.deepEqual(s.calls.cacheDeletes, ['lw5-home-v58-island-journal-3d', 'lw5-home-v59-light-7of9']);
-  assert.deepEqual(s.cacheNames, ['another-app-v1', 'other-lw5-home-cache']);
+  assert.deepEqual(s.calls.unregister, []);
+  assert.equal(s.calls.cacheReads, 0);
+  assert.deepEqual(s.calls.cacheDeletes, []);
+  assert.ok(s.cacheNames.includes('lw5-home-v59-light-7of9'));
   assert.deepEqual(s.calls.notifications, []);
   assert.deepEqual(s.calls.navigations, ['https://example.test/lw5-wheel/index.html?lang=zh&v=' + now + '#home']);
   assert.equal(s.button.disabled, true, 'Keep the button locked until navigation replaces this document');
@@ -106,7 +109,7 @@ test('successful update preserves a directory URL and adds one version parameter
   assert.equal(next.searchParams.get('from'), 'test');
   assert.deepEqual(next.searchParams.getAll('v'), [String(now)]);
   assert.equal(next.hash, '#sun');
-  assert.deepEqual(s.calls.unregister, ['https://example.test/lw5-wheel/']);
+  assert.deepEqual(s.calls.unregister, []);
   assertNoStorageOrNetwork(s);
 });
 
@@ -124,7 +127,7 @@ test('rapid repeated clicks share the first pending update and cannot issue dupl
   resolveCheck({ ok: true });
   await first;
   assert.equal(s.calls.registrationReads, 1);
-  assert.equal(s.calls.cacheReads, 1);
+  assert.equal(s.calls.cacheReads, 0);
   assert.equal(s.calls.navigations.length, 1);
   assertNoStorageOrNetwork(s);
 });
@@ -167,6 +170,21 @@ test('an HTTP error in the worker check also prevents destructive cleanup and na
   assertNoCleanupOrNavigation(s);
 });
 
+test('failed installation leaves the active worker and every cache intact', async () => {
+  const s = setup({installState:'installing'});
+  const update = s.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(s.calls.navigations, []);
+  s.installing.state = 'redundant';
+  s.installing.dispatchEvent(new Event('statechange'));
+  await update;
+  assert.deepEqual(s.calls.unregister, []);
+  assert.deepEqual(s.calls.cacheDeletes, []);
+  assert.deepEqual(s.calls.navigations, []);
+  assert.equal(s.button.disabled, false);
+  assert.match(s.calls.notifications[0], /更新失败/);
+});
+
 test('the visible fallback link and scripted local handoff target the same 7/9 release', () => {
   const tag = html.match(/<a\b[^>]*\bid=["']nebulaHint["'][^>]*>/)?.[0];
   assert.ok(tag, 'Local fallback link must exist');
@@ -181,5 +199,5 @@ test('the visible fallback link and scripted local handoff target the same 7/9 r
   assert.equal(destination.pathname, '/sun-mode');
   assert.equal(destination.searchParams.get('from'), 'home');
   assert.equal(destination.searchParams.get('ui'), '7of9-v59');
-  assert.match(worker, /const CACHE\s*=\s*['"]lw5-home-v95-canvas-playback['"]/);
+  assert.match(worker, /const CACHE\s*=\s*['"]lw5-home-v97-tools['"]/);
 });

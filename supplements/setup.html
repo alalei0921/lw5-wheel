@@ -59,12 +59,17 @@
       const encoded = fragment.slice(3).replaceAll('-', '+').replaceAll('_', '/');
       fragment = '';
       const data = normalize(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)))));
-      incoming = JSON.stringify(data);
+      incoming = JSON.stringify({ ...data, labelsVersion: 2, notesVersion: 1 });
       expected = localStorage.getItem(key);
       if (expected === null) { write(); return; }
       let existing;
-      try { existing = JSON.stringify(normalize(JSON.parse(expected))); } catch (_) {}
-      if (existing === incoming) { enter(); return; }
+      try { existing = normalize(JSON.parse(expected)); } catch (_) {}
+      if (existing && JSON.stringify(existing.items) === JSON.stringify(data.items)) {
+        const metadata = JSON.parse(expected);
+        if (metadata.labelsVersion === 2 && metadata.notesVersion === 1) enter();
+        else write();
+        return;
+      }
       status.textContent = '这台设备已有不同清单，已为你保留。下面是链接带来的四项；只在想替换时保存，今天的打卡不会改变。';
       for (const item of data.items) {
         const row = document.createElement('li'), name = document.createElement('strong'), description = document.createElement('span');

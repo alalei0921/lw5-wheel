@@ -16,7 +16,7 @@
   let navigationTimer;
   let handoffTimer;
   let expiryTimer;
-  let universe, sceneTimer;
+  let universe, sceneTimer, dialogScene;
 
   function pendingOff() {
     generation += 1;
@@ -92,6 +92,7 @@
     launch.disabled = false;
     help.hidden = true;
     links.replaceChildren();
+    dialogScene = null;
     clearTimeout(sceneTimer);
     try { universe?.destroy(); } catch {}
     universe = null;
@@ -106,9 +107,13 @@
     dialog.showModal(); // Native modal makes the rest of the page inert.
     // Let the dialog accept taps and discovery start before compiling the scene.
     // A fast handoff often leaves this page within its 180 ms transition.
-    sceneTimer = setTimeout(() => {
+    const opening = {};
+    dialogScene = opening;
+    sceneTimer = setTimeout(async () => {
       if (!dialog.open) return;
       try {
+        if (!window.LW5LightsUniverse) await import('./lights-on-universe.js?scene=95');
+        if (!dialog.open || dialogScene !== opening) return;
         universe = window.LW5LightsUniverse?.create(document.getElementById('lightsOnUniverse'));
         universe?.update({ status: progress.hidden ? 'idle' : 'connecting', completed: 0 });
       } catch {}
@@ -133,13 +138,15 @@
     try { origin = await local.discover({ signal: value.controller.signal }); }
     catch { origin = null; }
     if (!usable(value) || generation !== ownGeneration || value.controller.signal.aborted || document.hidden || navigator.onLine === false) return;
-    // HTTPS may block discovery while top-level HTTP navigation remains usable.
-    // Neither discovery nor navigation is reported as a successful light action.
-    const target = local.origins.includes(origin) ? origin : local.fallbackOrigin;
+    if (!local.origins.includes(origin)) {
+      showHelp(value);
+      copy('未连接家庭中控', '请确认家庭 Wi-Fi，或手动选择连接入口');
+      return;
+    }
     navigationTimer = setTimeout(() => {
       if (!usable(value) || generation !== ownGeneration || document.hidden || navigator.onLine === false) return;
       prepareHandoff(value);
-      try { window.location.assign(destination(target, value)); }
+      try { window.location.assign(destination(origin, value)); }
       catch { clearTimeout(handoffTimer); showHelp(value); }
     }, 180);
   }

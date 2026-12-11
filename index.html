@@ -148,7 +148,8 @@
     }
     .full .tool-topbar{flex:none;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));}
     .full .tool-iframe{display:block;flex:1;min-height:0;height:auto;padding-bottom:env(safe-area-inset-bottom,0px);}
-    .tool-panel.islands-fullscreen .tool-topbar{display:none}
+    .tool-panel.islands-fullscreen:not(.loading) .tool-topbar{display:none}
+    .tool-panel.islands-fullscreen.loading .tool-topbar{position:relative;z-index:1}
     .tool-panel.islands-fullscreen .tool-iframe{padding:0;background:#f4f0e7}
     .tool-panel.islands-fullscreen .tool-loading{inset:0;background:#f4f0e7}
     .tool-panel.loading .tool-iframe{visibility:hidden}
@@ -263,7 +264,6 @@
       -webkit-mask-image:radial-gradient(circle,#000 0 58%,rgba(0,0,0,.84) 70%,transparent 88%);
       mask-image:radial-gradient(circle,#000 0 58%,rgba(0,0,0,.84) 70%,transparent 88%);
       filter:drop-shadow(0 0 3px rgba(255,191,42,.96)) drop-shadow(0 0 7px rgba(255,219,101,.58));
-      animation:sunNebulaParticles 3.2s linear infinite;
     }
     .sun-press::after{
       content:"";
@@ -277,12 +277,13 @@
       -webkit-mask-image:radial-gradient(circle,rgba(0,0,0,.96) 0 26%,rgba(0,0,0,.68) 50%,transparent 76%);
       mask-image:radial-gradient(circle,rgba(0,0,0,.96) 0 26%,rgba(0,0,0,.68) 50%,transparent 76%);
       filter:blur(.55px) drop-shadow(0 0 9px rgba(255,205,72,.50));
-      animation:sunNebulaOrbit 5.4s linear infinite;
     }
     .sun-press:active{
       opacity:.72;
       filter:brightness(1.20);
     }
+    body:not(.nebula-active) .nebula-overlay{visibility:hidden}
+    .nebula-overlay[aria-hidden=true] *, .nebula-overlay[aria-hidden=true]::before, .nebula-overlay[aria-hidden=true]::after{animation-play-state:paused}
     .sun-press.working{
       opacity:0;
       transform:scale(.88);
@@ -775,16 +776,6 @@
     @keyframes nebulaDrift{
       to{transform:rotate(360deg)}
     }
-    @keyframes sunNebulaParticles{
-      0%{transform:rotate(0deg) scale(.96)}
-      50%{transform:rotate(180deg) scale(1.04)}
-      100%{transform:rotate(360deg) scale(.96)}
-    }
-    @keyframes sunNebulaOrbit{
-      0%{transform:rotate(360deg) scale(.94);opacity:.56}
-      50%{transform:rotate(180deg) scale(1.06);opacity:.92}
-      100%{transform:rotate(0deg) scale(.94);opacity:.56}
-    }
     @keyframes nebulaRadiance{
       to{transform:rotate(-360deg)}
     }
@@ -908,7 +899,7 @@
     .toolbox-item:active{transform:scale(.96)}
     @media(hover:hover){.toolbox-item:hover{transform:translateY(-2px);box-shadow:0 9px 16px #75484924}}
     .toolbox-dialog :focus-visible{outline:3px solid #99523f;outline-offset:2px}
-    @media(prefers-reduced-motion:reduce){.toolbox-dialog[open]::backdrop{animation:none}.toolbox-item{transition:none}}
+    @media(prefers-reduced-motion:reduce){.nebula-overlay,.nebula-overlay *, .nebula-overlay *::before, .nebula-overlay *::after,.card,.sun-press{animation:none!important;transition:none!important}.toolbox-dialog[open]::backdrop{animation:none}.toolbox-item{transition:none}}
     #dogCalendarLaunch{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 136px);text-decoration:none}
     #dogCalendarLaunch img{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid #fffaf4;box-sizing:border-box}
     #dogCalendarLaunch .dog-refresh-badge{position:absolute;right:-2px;top:-3px;min-width:20px;height:20px;padding:0 3px;border-radius:10px;background:#fffaf4;color:#79563f;border:1px solid #ead7c7;box-shadow:0 2px 5px #61442e22;font-size:16px;line-height:12px;pointer-events:none;box-sizing:border-box}
@@ -924,8 +915,7 @@
   <script defer src="./shared/dog-status-v1.js?v=84"></script>
   <link rel="stylesheet" href="./shared/lights-on-v1.css?ui=78" />
   <link rel="stylesheet" href="./shared/lights-on-universe.css" />
-  <script defer src="./shared/lights-on-universe.js?scene=95"></script>
-  <script defer src="./shared/lights-on-v1.js?ui=90"></script>
+  <script defer src="./shared/lights-on-v1.js?ui=97"></script>
   <link rel="stylesheet" href="./shared/elevator-v1.css" />
   <script defer src="./shared/elevator-config-v1.js"></script>
   <script defer src="./shared/elevator-v1.js"></script>
@@ -1029,7 +1019,7 @@
       <div class="nebula-burst"></div>
     </div>
     <div class="nebula-status-wrap">
-      <div class="nebula-status" id="nebulaStatus">向右旋转点亮灯光</div>
+      <div class="nebula-status" id="nebulaStatus">灯光预览 · 向右旋转</div>
       <a class="nebula-hint retry" id="nebulaHint" href="http://192.168.1.136:8788/sun-mode?from=home&ui=7of9-v59" target="_top" role="button" aria-live="polite">未连接，点击重试</a>
     </div>
   </div>
@@ -1080,12 +1070,12 @@
     (function(){
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+          navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(() => {});
         });
       }
     })();
 
-    // One-click update: replace only this app's worker/cache; journal IDB and localStorage stay intact.
+    // The new worker activates only after its entire offline cache is ready.
     (function(){
       const btn = document.getElementById('updateBtn');
       if (!btn) return;
@@ -1097,14 +1087,30 @@
         try{
           const check = await window.LW5UI.fetch('./sw.js?check=' + Date.now(), {cache:'no-store',timeoutMs:10000});
           if (!check.ok) throw new Error('更新服务暂不可用');
-          const scope = new URL('./', location.href).href;
           if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(regs.filter(r => r.scope === scope).map(r => r.unregister()));
-          }
-          if (window.caches) {
-            const keys = await caches.keys();
-            await Promise.all(keys.filter(k => k.startsWith('lw5-home-')).map(k => caches.delete(k)));
+            const registration = await navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'});
+            let candidate = registration.installing || registration.waiting;
+            const track = () => { candidate = registration.installing || candidate; };
+            registration.addEventListener('updatefound', track);
+            try {
+              if (!candidate) await registration.update();
+              candidate = registration.installing || registration.waiting || candidate || registration.active;
+              if (!candidate) throw new Error('新版尚未就绪');
+              await new Promise((resolve, reject) => {
+                const finish = ok => {
+                  clearTimeout(timer);
+                  candidate.removeEventListener('statechange', changed);
+                  if (ok) resolve(); else reject(new Error('离线资源尚未就绪'));
+                };
+                const changed = () => {
+                  if (candidate.state === 'activated') finish(true);
+                  else if (candidate.state === 'redundant') finish(false);
+                };
+                const timer = setTimeout(() => finish(false), 45000);
+                candidate.addEventListener('statechange', changed);
+                changed();
+              });
+            } finally { registration.removeEventListener('updatefound', track); }
           }
         }catch(_){
           btn.disabled = false;
@@ -1155,11 +1161,11 @@
       let nebulaStep = 0;
       let nebulaMode = 'mini';
       let transitionToken = 0;
-      let localControlConnected = false;
       let localConnectPromise = null;
+      let bridgeOrigin = '', bridgeControlsAvailable = false, confirmedLights = null, lightRequest = null;
       let localConnectController = null;
       let localConnectSequence = 0;
-      let commandQueue = Promise.resolve();
+
       window.__nebulaProgress = 0;
       window.__nebulaEnergy = 0;
       window.__nebulaExpansion = 0;
@@ -1187,7 +1193,7 @@
         nebulaHint.classList.remove('idle', 'connecting', 'connected', 'retry');
         nebulaHint.classList.add(state);
         nebulaHint.textContent = message || labels[state] || labels.retry;
-        const canEnterLocal = state === 'retry';
+        const canEnterLocal = state === 'retry' || state === 'connected';
         nebulaHint.setAttribute('aria-disabled', String(!canEnterLocal));
         if (canEnterLocal) {
           nebulaHint.setAttribute('href', LOCAL_CONTROL_URL);
@@ -1201,7 +1207,7 @@
         clearTimeout(handoffTimer);
         handoffTimer = setTimeout(() => {
           if (sequence === localConnectSequence && nebulaMode === 'expanded') {
-            setLocalControlState('retry', '进入尚未完成，点击重试或展开连接帮助');
+            syncBridgeLights(sequence);
           }
         }, localDiscovery.navigationTimeoutMs);
         window.setTimeout(() => {
@@ -1209,12 +1215,13 @@
           try { window.location.assign(LOCAL_CONTROL_URL + '&ts=' + Date.now()); }
           catch (_) {
             clearTimeout(handoffTimer);
-            setLocalControlState('retry', '无法自动进入，请点击直接打开本地控制');
+            syncBridgeLights(sequence);
           }
         }, 80);
       }
 
       function cancelPendingLocalNavigation(){
+        clearBridgeLights();
         localConnectSequence += 1;
         localConnectController?.abort();
         localConnectController = null;
@@ -1223,7 +1230,16 @@
         setLocalControlState('retry', '已选择入口；若未打开，可重试或展开连接帮助');
       }
 
+      function clearBridgeLights() {
+        lightRequest?.abort();
+        lightRequest = null;
+        bridgeOrigin = '';
+        bridgeControlsAvailable = false;
+        confirmedLights = null;
+      }
+
       function resetLocalControlConnection(){
+        clearBridgeLights();
         localConnectSequence += 1;
         clearTimeout(handoffTimer);
         LOCAL_ORIGIN = localDiscovery.fallbackOrigin;
@@ -1231,20 +1247,14 @@
         localConnectController?.abort();
         localConnectController = null;
         localConnectPromise = null;
-        localControlConnected = false;
         setLocalControlState('idle');
       }
 
       function connectLocalControl(){
         if (document.hidden || nebulaMode !== 'expanded') return Promise.resolve(false);
         if (VISUAL_TEST) {
-          localControlConnected = false;
           setLocalControlState('retry', '视觉测试模式：点击可重试本地连接');
           return Promise.resolve(false);
-        }
-        if (localControlConnected) {
-          setLocalControlState('connected');
-          return Promise.resolve(true);
         }
         if (localConnectPromise) return localConnectPromise;
 
@@ -1257,8 +1267,8 @@
           if (document.hidden || sequence !== localConnectSequence || controller.signal.aborted || nebulaMode !== 'expanded') return false;
           localConnectController = null;
           localConnectPromise = null;
-          localControlConnected = false;
           if (origin) {
+            bridgeOrigin = origin;
             LOCAL_ORIGIN = origin;
             LOCAL_CONTROL_URL = origin + LOCAL_CONTROL_PATH;
             enterLocalControl(sequence);
@@ -1325,6 +1335,9 @@
       }
 
       function animateExpansion(target, duration, token){
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          window.__nebulaExpansion = target; setNebulaReveal(target); return Promise.resolve(true);
+        }
         const from = Number(window.__nebulaExpansion || 0);
         const opening = target > from;
         const startedAt = performance.now();
@@ -1354,6 +1367,9 @@
       }
 
       function animateVisualStep(target, duration, token){
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          setNebulaVisualStep(target); return Promise.resolve(true);
+        }
         const from = Number(window.__nebulaProgress || 0) * STEP_COUNT;
         const startedAt = performance.now();
         return new Promise((resolve) => {
@@ -1383,7 +1399,7 @@
         if (label) {
           nebulaStatus.textContent = label;
         } else if (nebulaStep === 0) {
-          nebulaStatus.textContent = '向右旋转点亮灯光';
+          nebulaStatus.textContent = '灯光预览 · 向右旋转';
         } else if (nebulaStep === STEP_COUNT) {
           nebulaStatus.textContent = '九盏灯已全部点亮';
         } else {
@@ -1417,12 +1433,12 @@
         nebulaMode = 'priming';
         syncSunGeometry();
         resetLocalControlConnection();
-        commandQueue = Promise.resolve();
+
         nebulaOverlay.classList.remove('done', 'priming', 'collapsing', 'expanded', 'control-ready');
         nebulaBurst?.classList.remove('ignite', 'extinguish');
         nebulaOverlay.setAttribute('aria-hidden', 'false');
         nebulaStep = 0;
-        nebulaStatus.textContent = '向右旋转点亮灯光';
+        nebulaStatus.textContent = '灯光预览 · 向右旋转';
         sunBtn.disabled = true;
         sunBtn.classList.add('working');
         document.body.classList.add('nebula-active');
@@ -1467,42 +1483,66 @@
         animateVisualStep(HOME_VISUAL_STEP, 420, token);
       }
 
-      async function sendLightCommand(light, on){
-        if (VISUAL_TEST) {
-          setLocalControlState('retry', '视觉测试模式：动画运行中，不发送灯光指令');
-          return;
-        }
-        if (localConnectPromise) await localConnectPromise;
-        if (!localControlConnected) {
-          setLocalControlState('retry');
-          return;
-        }
+      // A verified bridge normally takes over. If its top-level handoff stalls,
+      // read the real circuit states before allowing a gesture to control them.
+      async function requestLights(sequence, command) {
+        if (!bridgeOrigin || lightRequest || sequence !== localConnectSequence) return;
+        const controller = new AbortController();
+        lightRequest = controller;
+        const timeout = setTimeout(() => controller.abort(), 7000);
         try {
-          const response = await fetch(LOCAL_ORIGIN + '/api/sun-lights/' + light.loop + '/' + (on ? 'on' : 'off'), {
-            method: 'POST',
-            mode: 'cors',
-            cache: 'no-store',
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || '本地控制失败');
-          localControlConnected = true;
-          setLocalControlState('connected');
-        } catch (error) {
-          localControlConnected = false;
-          setLocalControlState('retry');
+          const route = command ? '/api/sun-lights/' + command.loop + '/' + (command.on ? 'on' : 'off') : '/api/status';
+          const response = await fetch(bridgeOrigin + route, {method:command ? 'POST' : 'GET',
+            cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal});
+          if (!response.ok) throw new Error('灯光状态未确认');
+          const data = await response.json();
+          if (sequence !== localConnectSequence || lightRequest !== controller) return;
+          if (!Array.isArray(data.lights) || data.lights.length !== STEP_COUNT) throw new Error('状态不完整');
+          const states = new Map(data.lights.map(light => [light.loop,light.on]));
+          if (!LIGHT_SEQUENCE.every(light => typeof states.get(light.loop) === 'boolean')) throw new Error('状态不完整');
+          if (command && (data.ok !== true || data.loop !== command.loop || data.on !== command.on ||
+              states.get(command.loop) !== command.on)) throw new Error('回执不符');
+          confirmedLights = states;
+          const count = LIGHT_SEQUENCE.filter(light => states.get(light.loop)).length;
+          setNebulaStep(count, '当前亮着 ' + count + ' / ' + STEP_COUNT + ' 盏灯');
+          setLocalControlState('connected', '状态已确认 · 打开中控');
+          if (command) pulseNebula(command.on ? 1 : -1);
+        } catch {
+          if (sequence !== localConnectSequence || lightRequest !== controller) return;
+          confirmedLights = null;
+          nebulaStatus.textContent = '灯光状态未确认';
+          setLocalControlState('retry', '可滑动重新读取，或点击进入中控');
+        } finally {
+          clearTimeout(timeout);
+          if (lightRequest === controller) lightRequest = null;
         }
       }
-
+      function syncBridgeLights(sequence) {
+        if (!bridgeOrigin || sequence !== localConnectSequence || nebulaMode !== 'expanded') return;
+        bridgeControlsAvailable = true;
+        setLocalControlState('retry', '已发现中控，可点击直接进入');
+        nebulaStatus.textContent = '正在读取灯光状态…';
+        requestLights(sequence);
+      }
       function moveNebulaStep(direction){
-        if (!nebulaOverlay?.classList.contains('control-ready')) return;
-        if (direction > 0 && nebulaStep >= STEP_COUNT) return;
-        if (direction < 0 && nebulaStep <= 0) return;
-        const nextStep = nebulaStep + direction;
-        const light = direction > 0 ? LIGHT_SEQUENCE[nextStep - 1] : LIGHT_SEQUENCE[nebulaStep - 1];
-        const label = '当前亮着 ' + nextStep + ' / ' + STEP_COUNT + ' 盏灯｜' + (direction > 0 ? '打开：' : '关闭：') + light.name;
-        setNebulaStep(nextStep, label);
+        if (!nebulaOverlay?.classList.contains('control-ready') || document.hidden) return;
+        if (bridgeOrigin) {
+          if (!bridgeControlsAvailable || lightRequest) return;
+          if (!confirmedLights) { syncBridgeLights(localConnectSequence); return; }
+          const on = direction > 0;
+          const order = on ? LIGHT_SEQUENCE : [...LIGHT_SEQUENCE].reverse();
+          const light = order.find(item => confirmedLights.get(item.loop) !== on);
+          if (light) {
+            nebulaStatus.textContent = '等待中控确认 · ' + light.name;
+            requestLights(localConnectSequence, {loop:light.loop, on});
+          }
+          return;
+        }
+        const next = clamp(nebulaStep + direction, 0, STEP_COUNT);
+        if (next === nebulaStep) return;
+        const light = LIGHT_SEQUENCE[Math.max(next, nebulaStep) - 1];
+        setNebulaStep(next, '灯光预览 ' + next + ' / ' + STEP_COUNT + ' · ' + light.name);
         pulseNebula(direction);
-        commandQueue = commandQueue.then(() => sendLightCommand(light, direction > 0));
       }
 
       function pressSun(){
@@ -1551,8 +1591,9 @@
       const bgm = document.getElementById('homeBgm');
       const btn = document.getElementById('musicBtn');
       const KEY = 'lw5_home_bgm_on_v1';
-      let on = localStorage.getItem(KEY);
-      if (on === null) on = '1'; // 默认开
+      let on = '1';
+      try { on = localStorage.getItem(KEY) ?? '1'; } catch {}
+      let playAttempt = 0;
 
       function syncBtn(){
         btn.textContent = on === '1' ? '🎵 音乐：开' : '🔇 音乐：关';
@@ -1560,18 +1601,20 @@
 
       async function tryPlay(){
         if (!bgm || on !== '1') return;
+        const attempt = ++playAttempt;
         try {
           bgm.volume = 0.55;
           await bgm.play();
+          if (attempt === playAttempt) syncBtn();
         } catch (e) {
-          // iOS/微信常见：需要用户手势
-          btn.textContent = '🎵 点我开音乐';
+          if (attempt === playAttempt && on === '1') btn.textContent = '🎵 点我开音乐';
         }
       }
 
       btn.addEventListener('click', async () => {
-        on = (on === '1') ? '0' : '1';
-        localStorage.setItem(KEY, on);
+        on = on === '1' && !bgm.paused ? '0' : '1';
+        playAttempt++;
+        try { localStorage.setItem(KEY, on); } catch {}
         syncBtn();
         if (on === '1') {
           await tryPlay();
@@ -1584,7 +1627,7 @@
       // 尝试自动播放；失败的话用户点按钮即可
       tryPlay();
       // 兜底：首次触摸/点击时再 kick 一次
-      const kick = () => { tryPlay(); };
+      const kick = (event) => { if (!btn.contains(event.target)) tryPlay(); };
       window.addEventListener('touchstart', kick, { once:true, passive:true });
       window.addEventListener('click', kick, { once:true });
 
@@ -1602,6 +1645,21 @@
         try { bgm.pause(); } catch(e) {}
       });
 
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const card = document.querySelector('main.card');
+      // A same-tab return (including a browser-restored page) should be immediate.
+      let homeSeen = history.state?.lw5HomeSeen;
+      try {
+        homeSeen ||= sessionStorage.getItem('lw5.home.seen') === '1';
+        sessionStorage.setItem('lw5.home.seen','1');
+      } catch {}
+      if (!location.hash && !reducedMotion.matches && !homeSeen &&
+          performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
+        card.animate?.([{opacity:.35, translate:'0 8px'}, {opacity:1, translate:'0 0'}],
+          {duration:200, easing:'ease-out'});
+      }
+      history.replaceState({...history.state, lw5HomeSeen:true}, '');
+
       // ===== Tool overlay (iframe) =====
       const overlay = document.getElementById('toolOverlay');
       const backdrop = document.getElementById('toolBackdrop');
@@ -1614,32 +1672,41 @@
       const retryBtn = document.getElementById('toolRetry');
       const toolPages = {stock:'仓储管理',travel:'去玩咯',conflict:'分歧终端机',islands:'海岛手记'};
       const scrollPositions = new Map();
-      let loadingTimer, currentTool = '', opener = null, closeRequest = null, islandHistoryPending = false;
+      let loadingTimer, currentTool = '', opener = null, closeRequest = null, toolHistoryPending = false;
 
       const toolboxLaunch = document.getElementById('toolboxLaunch');
       const toolboxDialog = document.getElementById('toolboxDialog');
-      let toolboxMotion;
+      let toolboxMotion, closingToolbox = false;
+      let toolboxFrames;
       toolboxLaunch.addEventListener('click', () => {
         if (toolboxDialog.open || currentTool) return;
         toolboxDialog.showModal();
         toolboxLaunch.setAttribute('aria-expanded','true');
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches && toolboxDialog.animate) {
+        if (!reducedMotion.matches && toolboxDialog.animate) {
           const from = toolboxLaunch.getBoundingClientRect(), to = toolboxDialog.getBoundingClientRect();
           const dx = from.left + from.width / 2 - to.left - to.width / 2;
           const dy = from.top + from.height / 2 - to.top - to.height / 2;
           const scale = Math.min(from.width / to.width, from.height / to.height);
-          toolboxMotion = toolboxDialog.animate([
+          toolboxFrames = [
             { transform: 'translate('+dx+'px,'+dy+'px) scale('+scale+')', opacity:.25 },
             { transform: 'translate(0,0) scale(1)', opacity:1 }
-          ], {duration:300,easing:'cubic-bezier(.22,.78,.24,1)'});
+          ];
+          toolboxMotion = toolboxDialog.animate(toolboxFrames, {duration:300,easing:'cubic-bezier(.22,.78,.24,1)'});
         }
       });
-      function closeToolbox() {
+      async function closeToolbox(animate = true) {
+        if (!toolboxDialog.open || (animate && closingToolbox)) return;
         toolboxMotion?.cancel();
+        if (animate && toolboxFrames && !reducedMotion.matches) {
+          closingToolbox = true;
+          toolboxMotion = toolboxDialog.animate(toolboxFrames, {direction:'reverse',duration:150,easing:'ease-out'});
+          try { await toolboxMotion.finished; } catch { return; }
+        }
+        closingToolbox = false;
         toolboxLaunch.setAttribute('aria-expanded','false');
         toolboxDialog.close();
       }
-      document.getElementById('toolboxClose').addEventListener('click', closeToolbox);
+      document.getElementById('toolboxClose').addEventListener('click', () => closeToolbox());
       toolboxDialog.addEventListener('cancel', e => { e.preventDefault(); closeToolbox(); });
       toolboxDialog.addEventListener('click', e => {
         if (e.target !== toolboxDialog) return;
@@ -1662,13 +1729,19 @@
         const pageURL = './' + currentTool + '/' + (retry ? '?v=' + Date.now() : '');
         // Replacing the subframe location keeps browser Back on the shell route,
         // instead of adding a second joint-history entry for the island page.
-        if (currentTool === 'islands') frame.contentWindow.location.replace(new URL(pageURL, location.href).href);
-        else frame.src = pageURL;
+        frame.contentWindow.location.replace(new URL(pageURL, location.href).href);
         loadingTimer = setTimeout(() => {
           loadingEl.classList.add('failed');
+          commitToolRoute();
           loadingText.textContent = '加载较慢或网络不可用';
           retryBtn.hidden = false;
         }, 12000);
+      }
+
+      function commitToolRoute() {
+        if (!toolHistoryPending || !currentTool) return;
+        toolHistoryPending = false;
+        history.pushState({...history.state, lw5Tool:currentTool}, '', '#' + currentTool);
       }
 
       function finishToolLoad() {
@@ -1676,13 +1749,7 @@
         try {
           if (!frame.contentWindow.location.pathname.endsWith('/' + currentTool + '/')) return;
           if (!frame.contentDocument.querySelector('body script')) throw new Error('Incomplete page');
-          if (currentTool === 'islands' && islandHistoryPending) {
-            // Both shell entries must reference this already-loaded child.
-            // Pushing before iframe navigation makes Back unload the draft
-            // before the shell has an opportunity to ask requestClose().
-            islandHistoryPending = false;
-            history.pushState({...history.state,lw5IslandOverlay:true}, '', location.pathname + location.search + '#islands');
-          }
+          commitToolRoute();
           frame.contentWindow.scrollTo(0, scrollPositions.get(currentTool) || 0);
           clearTimeout(loadingTimer);
           panel.classList.remove('loading');
@@ -1691,6 +1758,7 @@
         } catch (_) {
           clearTimeout(loadingTimer);
           loadingEl.classList.add('failed');
+          commitToolRoute();
           loadingText.textContent = '页面未能加载，请重试';
           retryBtn.hidden = false;
         }
@@ -1708,38 +1776,13 @@
         panel.classList.toggle('wheel-fullscreen', tool === 'wheel');
         panel.classList.toggle('islands-fullscreen', tool === 'islands');
 
-        if (tool === 'wheel'){
-          panel.classList.remove('sheet');
-          panel.classList.add('full');
-          titleEl.textContent = '🍜🎡 美食转盘';
-          frame.src = './wheel/?v=' + Date.now();
-          location.hash = '#wheel';
-        } else if (tool === 'stock'){
-          panel.classList.remove('sheet');
-          panel.classList.add('full');
-          titleEl.textContent = '📦🏠 仓储管理';
-          location.hash = '#stock';
-        } else if (tool === 'travel'){
-          panel.classList.remove('sheet');
-          panel.classList.add('full');
-          titleEl.textContent = '🏝️🧳 去玩咯';
-          location.hash = '#travel';
-        } else if (tool === 'conflict'){
-          panel.classList.remove('sheet');
-          panel.classList.add('full');
-          titleEl.textContent = '💕🗣️ 分歧终端机';
-          location.hash = '#conflict';
-        } else if (tool === 'islands'){
-          panel.classList.remove('sheet');
-          panel.classList.add('full');
-          titleEl.textContent = '海岛手记';
-          // First load the child on the home entry, then push the overlay
-          // route in finishToolLoad(). Back will be a parent-only traversal.
-          if (location.hash === '#islands') {
-            const homeState={...history.state};delete homeState.lw5IslandOverlay;
-            history.replaceState(homeState, '', location.pathname + location.search);
-          }
-          islandHistoryPending = true;
+        panel.classList.remove('sheet');
+        panel.classList.add('full');
+        titleEl.textContent = toolPages[tool];
+        // Push after the child navigates so Back preserves a dirty island draft.
+        toolHistoryPending = location.hash !== '#' + tool || history.state?.lw5Tool !== tool;
+        if (toolHistoryPending && location.hash === '#' + tool) {
+          history.replaceState({...history.state, lw5Tool:null}, '', location.pathname + location.search);
         }
 
         overlay.classList.add('show');
@@ -1751,7 +1794,7 @@
         frame.title = toolPages[tool];
         panel.setAttribute('aria-label', toolPages[tool]);
         loadTool();
-        (tool === 'islands' ? frame : closeBtn).focus({preventScroll:true});
+        closeBtn.focus({preventScroll:true});
       }
 
       function closeTool({approved=false,fromHistory=false}={}){
@@ -1759,7 +1802,7 @@
         if (!overlay || !currentTool) return Promise.resolve(true);
         const closingTool = currentTool;
         closeRequest = (async () => {
-          if (closingTool === 'islands' && !approved) {
+          if (closingTool === 'islands' && !approved && !panel.classList.contains('loading')) {
             try {
               const journal = frame.contentWindow.LW5Journal;
               if (typeof journal?.requestClose === 'function') {
@@ -1778,7 +1821,7 @@
           if (currentTool !== closingTool) return false;
           try { scrollPositions.set(currentTool, frame.contentWindow.scrollY); } catch (_) {}
           currentTool = '';
-          islandHistoryPending = false;
+          toolHistoryPending = false;
           clearTimeout(loadingTimer);
           overlay.classList.remove('show');
           overlay.setAttribute('aria-hidden','true');
@@ -1787,19 +1830,13 @@
           document.querySelector('main.card').inert = false;
           document.querySelectorAll('.music-btn').forEach(el => { el.inert = false; });
           toolboxLaunch.inert = false;
-          // Unloading releases the island's renderer and listeners, and leaves
-          // the homepage BGM and local journal storage untouched.
-          if (closingTool === 'islands') {
-            // Destroy the child navigable, including its joint-history entries.
-            // Navigating a reused child to about:blank can resurrect its previous
-            // document when the shell goes Back after another open/close cycle.
-            const previousFrame=frame;frame=previousFrame.cloneNode(false);frame.removeAttribute('src');
-            frame.addEventListener('load',finishToolLoad);previousFrame.replaceWith(frame);
-          } else frame.src = 'about:blank';
-          if (!fromHistory) {
-            if (closingTool === 'islands' && location.hash === '#islands' && history.state?.lw5IslandOverlay) history.back();
-            else history.replaceState(null, '', location.pathname + location.search);
-          }
+          // Destroy the child navigable and its joint-history entries on close.
+          const previousFrame = frame;
+          frame = previousFrame.cloneNode(false);
+          frame.removeAttribute('src');
+          frame.addEventListener('load', finishToolLoad);
+          previousFrame.replaceWith(frame);
+          if (!fromHistory && history.state?.lw5Tool === closingTool) history.back();
           opener?.focus({preventScroll:true});
           return true;
         })().finally(() => { closeRequest = null; });
@@ -1809,7 +1846,7 @@
       document.querySelectorAll('[data-tool]').forEach(btnEl => {
         btnEl.addEventListener('click', event => {
           if (btnEl.dataset.tool === 'islands') event.preventDefault();
-          if (toolboxDialog.open && btnEl.closest('#toolboxDialog')) closeToolbox();
+          if (toolboxDialog.open && btnEl.closest('#toolboxDialog')) closeToolbox(false);
           openTool(btnEl.dataset.tool);
         });
       });
@@ -1828,14 +1865,13 @@
       });
       window.addEventListener('hashchange', async () => {
         const tool = location.hash.slice(1);
-        if (currentTool === 'islands' && tool !== 'islands') {
+        if (currentTool && tool !== currentTool) {
           if (!await closeTool({fromHistory:true})) {
-            if (currentTool === 'islands' && location.hash !== '#islands') history.pushState({...history.state,lw5IslandOverlay:true}, '', location.pathname + location.search + '#islands');
+            history.pushState({...history.state, lw5Tool:currentTool}, '', '#' + currentTool);
             return;
           }
-          if (toolPages[tool]) openTool(tool);
-        } else if (toolPages[tool]) openTool(tool);
-        else if (currentTool) void closeTool();
+        }
+        if (toolPages[tool]) openTool(tool);
       });
 
       // 支持直接打开 hash
@@ -1848,9 +1884,7 @@
     })();
   </script>
   <script type="module">
-    import * as THREE from './vendor/three.module.min.js';
-    import { createNebulaVisuals } from './vendor/nebula-visuals-v2.js';
-
+    let THREE, createNebulaVisuals, loadModules;
     const overlay = document.getElementById('nebulaOverlay');
     const canvas = document.getElementById('nebulaCanvas');
     let renderer;
@@ -1876,9 +1910,8 @@
     let renderedProgress = 0;
     let flashEnergy = 0;
     let flashDirection = 1;
-    let lastRenderTime = 0;
     let highQuality = false;
-    const reducedVisualMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const DRAG_STEP_PX = 46;
 
     function clamp(value, min, max) {
@@ -2184,8 +2217,7 @@
       const expansion = getExpansion();
       if (document.hidden || document.body.classList.contains('tool-active') || document.querySelector('dialog[open]')) return;
       const miniIdle = expansion < .01 && !overlay?.classList.contains('expanding') && !overlay?.classList.contains('collapsing');
-      if (miniIdle && time - lastRenderTime < 45) return;
-      lastRenderTime = time;
+      if (miniIdle && !document.body.classList.contains('nebula-active')) return;
       updateInteractionPhysics();
       const targetProgress = Math.max(0, Math.min(1, Number(window.__nebulaProgress || 0)));
       renderedProgress += (targetProgress - renderedProgress) * (pointerActive ? .24 : .14);
@@ -2198,7 +2230,7 @@
       }
       const miniFactor = 1 - expansion;
       const miniRotationBoost = 1 + miniFactor * 2.10;
-      group.rotation.y += ((.0048 + energy * .0042) * miniRotationBoost + spinBoost * .036) * (reducedVisualMotion ? .2 : 1);
+      group.rotation.y += ((.0048 + energy * .0042) * miniRotationBoost + spinBoost * .036) * (motion.matches ? .2 : 1);
       group.rotation.x = Math.sin(time * .00042) * .24 + pointerY * .34 * expansion;
       group.rotation.z = Math.cos(time * .00032) * .10 - pointerX * .34 * expansion + spinBoost * .52;
       const viewportWidth = window.innerWidth || 1;
@@ -2224,18 +2256,41 @@
       renderer.render(scene, camera);
     }
 
-    function startNebula() {
-      initNebula();
-      if (!frame) animateNebula();
+    async function startNebula() {
+      if (!overlay || motion.matches || !document.body.classList.contains('nebula-active')) return;
+      if (!renderer && !fallbackMode) {
+        try {
+          loadModules ??= Promise.all([import('./vendor/three.module.min.js'), import('./vendor/nebula-visuals-v2.js')]);
+          const modules = await loadModules;
+          THREE = modules[0];
+          createNebulaVisuals = modules[1].createNebulaVisuals;
+        } catch {
+          loadModules = null;
+        }
+        if (motion.matches || !document.body.classList.contains('nebula-active')) return;
+        if (THREE) initNebula(); else if (!fallbackMode) initFallbackNebula();
+      }
+      if (renderer) overlay.classList.add('webgl-ready');
+      if (overlay.classList.contains('expanded')) setRenderQuality(true);
+      if (!document.hidden && !frame) animateNebula();
     }
 
-    window.addEventListener('lw5-nebula-start', startNebula);
-    window.addEventListener('lw5-nebula-finish', startNebula);
+    function stopNebula() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      overlay?.classList.remove('webgl-ready');
+      document.getElementById('sunPress')?.classList.remove('nebula-live');
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopNebula(); else startNebula(); });
+    motion.addEventListener('change', () => { if (motion.matches) stopNebula(); else startNebula(); });
+    bindNebulaInteraction();
+    if (document.body.classList.contains('nebula-active')) startNebula();
     window.addEventListener('lw5-nebula-ignite', (event) => {
       flashDirection = event.detail?.direction < 0 ? -1 : 1;
       flashEnergy = 1;
     });
     window.addEventListener('lw5-nebula-prime-start', () => {
+      startNebula();
       setRenderQuality(false);
       flashDirection = -1;
       flashEnergy = .82;
@@ -2262,16 +2317,9 @@
       targetPointerX = 0;
       targetPointerY = 0;
       spinBoost = 0;
-      setTimeout(() => {
-        if (getExpansion() < .01 && !overlay?.classList.contains('expanding')) {
-          setRenderQuality(false);
-        }
-      }, 360);
+      stopNebula();
+      setRenderQuality(false);
     });
-    if (overlay) {
-      if ('requestIdleCallback' in window) requestIdleCallback(startNebula, {timeout:700});
-      else setTimeout(startNebula, 160);
-    }
   </script>
 </body>
 </html>

@@ -36,8 +36,9 @@ test('embedded tools cover the nebula and restore the homepage on return', async
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/?visual-test=1');
-      await page.locator('#sunPress.nebula-live').waitFor();
+      await page.locator('#sunPress').waitFor();
       for (const tool of ['stock', 'travel', 'conflict']) {
+        if (tool !== 'travel') await page.locator('#toolboxLaunch').click();
         await page.locator(`[data-tool="${tool}"]`).click();
         const frame = await page.locator('#toolFrame').contentFrame();
         await frame.locator('body').waitFor();
@@ -63,7 +64,7 @@ test('embedded tools cover the nebula and restore the homepage on return', async
         else await page.locator('#toolClose').click();
         await page.locator('#toolOverlay').waitFor({state:'hidden'});
         assert(await page.locator('#sunPress').isVisible());
-        assert.equal(await page.locator('#nebulaOverlay').evaluate(el=>getComputedStyle(el).visibility), 'visible');
+        assert.equal(await page.locator('#nebulaOverlay').getAttribute('aria-hidden'), 'true');
         assert.equal(await page.evaluate(()=>document.body.classList.contains('tool-active')), false);
       }
       // Direct hash entry uses the same fullscreen path.
@@ -71,7 +72,7 @@ test('embedded tools cover the nebula and restore the homepage on return', async
       await page.locator('#toolOverlay.show').waitFor();
       assert.equal(await page.locator('#sunPress').isVisible(), false);
       await page.locator('#toolClose').click();
-      await page.locator('#sunPress.nebula-live').waitFor();
+      await page.locator('#sunPress').waitFor();
       await page.locator('#sunPress').click();
       await page.locator('#nebulaOverlay.control-ready').waitFor();
       await page.locator('#nebulaBack').click();

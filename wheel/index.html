@@ -22,6 +22,7 @@
       <span role="status">正在点亮房间</span>
       <div class="loading-actions">
         <a class="quiet-button" href="../">返回主页</a>
+        <button type="button" class="quiet-button" data-light>轻量转盘</button>
         <button class="quiet-button" id="loadingRetry" hidden>重新加载</button>
       </div>
     </div>
@@ -31,7 +32,7 @@
     </nav>
     <div class="room-controls">
       <p id="roomHint" role="status" aria-live="polite">拖动微调视角 · 点击轮盘走近</p>
-      <div><button id="enterRoom" class="quiet-button">走近轮盘 <span aria-hidden="true">↗</span></button><button id="motionBtn" class="quiet-button" aria-pressed="false" disabled>开启体感</button></div>
+      <div><button id="enterRoom" class="quiet-button">走近轮盘 <span aria-hidden="true">↗</span></button><button type="button" class="quiet-button" data-light>轻量转盘</button><button id="motionBtn" class="quiet-button" aria-pressed="false" disabled>开启体感</button></div>
     </div>
     <div class="casino-dock" inert>
       <p id="status" class="status" role="status" aria-live="polite"></p>

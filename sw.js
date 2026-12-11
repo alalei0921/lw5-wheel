@@ -1,4 +1,4 @@
-const CACHE = 'lw5-home-v95-canvas-playback';
+const CACHE = 'lw5-home-v97-tools';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
@@ -14,7 +14,7 @@ const ASSETS = [
   './shared/app-ui-v1.css',
   './shared/app-ui-v1.js',
   './shared/local-control-v1.js',
-  './shared/lights-on-v1.js?ui=90',
+  './shared/lights-on-v1.js?ui=97',
   './shared/lights-on-v1.css?ui=78',
   './shared/lights-on-universe.js?scene=95',
   './shared/lights-on-universe.css',
@@ -43,8 +43,6 @@ const ASSETS = [
   './wheel/vendor/cannon-es.js',
   './wheel/assets/start.png',
   './wheel/assets/reward-bg.jpg',
-  './wheel/vendor/three.module.min.js',
-  './wheel/vendor/three.core.min.js',
   './stock/',
   './stock/index.html',
   './stock/bg.jpg',
@@ -78,8 +76,6 @@ const ASSETS = [
   './islands/vendor/BufferGeometryUtils.js',
   './islands/vendor/GLTFLoader.js',
   './islands/vendor/SkeletonUtils.js',
-  './islands/vendor/three.core.min.js',
-  './islands/vendor/three.module.min.js',
   './islands/water.js',
   './islands/whale-asset.js',
   './travel/',
@@ -104,10 +100,21 @@ const ASSETS = [
   './icons/icon-512x512.png'
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map(url => new Request(new URL(url, self.location.href), { cache: 'reload' })))).then(() => self.skipWaiting())
-  );
+const INSTALLED_PAGES = new Set(ASSETS.filter(url => url.endsWith('/') || url.endsWith('.html'))
+  .map(url => new URL(url, self.location.href).pathname));
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const existed = (await caches.keys()).includes(CACHE);
+    const cache = await caches.open(CACHE);
+    try {
+      await cache.addAll(ASSETS.map(url => new Request(new URL(url, self.location.href), {cache:'reload'})));
+    } catch (error) {
+      if (!existed) await caches.delete(CACHE);
+      throw error;
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -128,15 +135,26 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === calendar.slice(0, -1) || url.pathname.startsWith(calendar)) return;
   if (url.pathname.endsWith('.mp4') || req.headers.has('range')) return;
   // Old links used timestamps to reload HTML. Keep one offline copy per page.
+  if (url.pathname === new URL('sw.js', scope).pathname) return;
   const key = new URL(url);
-  key.searchParams.delete('v');
-  key.searchParams.delete('ts');
-  if ([DEMO_PAGE, './smart-home/lights-preview.html'].some(page => key.pathname === new URL(page, scope).pathname)) key.search = '';
+  // All three scenes ship identical Three.js modules. Share one offline copy;
+  // the manifest regression checks that their contents stay interchangeable.
+  const relative = key.pathname.slice(scope.pathname.length);
+  const sharedThree = relative.match(/^(?:wheel|islands)\/vendor\/(three\.(?:module|core)\.min\.js)$/);
+  if (sharedThree) key.pathname = new URL('vendor/' + sharedThree[1], scope).pathname;
   const navigation = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+  if (navigation) {
+    key.searchParams.delete('v');
+    key.searchParams.delete('ts');
+  }
+  const installedPage = INSTALLED_PAGES.has(key.pathname);
+  if (installedPage) key.search = '';
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key.href);
-    if (!navigation && cached) return cached;
+    // Keep an installed HTML shell and its scripts on the same release, including
+    // when a newer install is incomplete. Query parameters remain in location.href.
+    if (cached && (!navigation || installedPage)) return cached;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), cached ? 3000 : 12000);
     try {

@@ -27,11 +27,12 @@ function setup(fetchImpl = () => new Promise(() => {})) {
   const ctx = vm.createContext({ window, document, URL, AbortController, navigator: { onLine: true },
     setTimeout, clearTimeout, Date,
     fetch: (url, options) => {
+      if (new URL(url).pathname === '/api/status' && options.method === 'GET') return Promise.reject(Error('Synthetic status unavailable'));
       assert.equal(new URL(url).pathname, '/api/ping');
       assert.equal(options.method, 'GET'); assert.equal(options.credentials, 'omit'); assert.equal(options.redirect, 'error');
       calls.push({ url, options }); return fetchImpl(url, options);
     },
-    location: { href: 'https://example.test/lw5-wheel/' }, nebulaHint: element(),
+    location: { href: 'https://example.test/lw5-wheel/' }, nebulaHint: element(), nebulaStatus: element(),
     toast: null, localStorage: { getItem() { throw Error('Discovery must not use stale storage'); }, setItem() { throw Error('No storage writes'); } },
   });
   vm.runInContext(source, ctx);
@@ -47,7 +48,9 @@ function setup(fetchImpl = () => new Promise(() => {})) {
   function home() {
     const a = html.indexOf('      const localDiscovery =');
     const b = html.indexOf('      function setNebulaReveal', a);
-    vm.runInContext(html.slice(a,b), ctx);
+    const statusStart = html.indexOf('      async function requestLights(');
+    const statusEnd = html.indexOf('      function moveNebulaStep', statusStart);
+    vm.runInContext(html.slice(a,b) + html.slice(statusStart,statusEnd), ctx);
     vm.runInContext("nebulaMode = 'expanded'", ctx);
   }
   return { ctx, api: window.LW5LocalControl, window, document, calls, events, navigations, timers, tick, home, element };
@@ -97,12 +100,12 @@ test('home always discovers afresh; unsuccessful navigation recovers a clickable
   await vm.runInContext('connectLocalControl()',s.ctx); assert.equal(s.calls.length,3);
   await s.tick(80); assert.match(s.navigations[0], /^http:\/\/192\.168\.1\.136:8788\/sun-mode\?/);
   await s.tick(6000); assert.equal(s.ctx.nebulaHint.attrs['aria-disabled'], 'false');
-  assert.match(s.ctx.nebulaHint.attrs.href,/\.136:/); assert.match(s.ctx.nebulaHint.textContent,/尚未完成/);
+  assert.match(s.ctx.nebulaHint.attrs.href,/\.136:/); assert.match(s.ctx.nebulaHint.textContent,/重新读取/);
 });
 test('navigation exceptions restore the fallback link', async () => {
   const s = setup(async () => valid()); s.home(); s.window.location.assign = () => { throw Error('blocked'); };
   await vm.runInContext('connectLocalControl()',s.ctx); await s.tick(80);
-  assert.equal(s.ctx.nebulaHint.attrs['aria-disabled'], 'false'); assert.match(s.ctx.nebulaHint.textContent,/无法自动进入/);
+  assert.equal(s.ctx.nebulaHint.attrs['aria-disabled'], 'false'); assert.match(s.ctx.nebulaHint.textContent,/重新读取/);
 });
 test('closing or returning from BFCache invalidates stale navigation and never auto-loops', async () => {
   const s = setup(async () => valid()); s.home();

@@ -190,16 +190,6 @@ window.preview={renderer,scene,camera,version:16,
  getState:()=>{refreshStageBounds();return {theta,phi,zoom,drag,activePointer:controls.getState().activePointer,orbitGesture:controls.getState().mode==='orbit',gesture:controls.getState(),paused,frame,time:time.value,cssWidth:stageWidth,cssHeight:stageHeight,stage:{...stageRect},dpr:renderer.getPixelRatio(),triangles:renderer.info.render.triangles,calls:renderer.info.render.calls}},
  getMetrics:()=>{const a=[...frameTimes].sort((a,b)=>a-b);return {samples:a.length,medianMs:a[Math.floor(a.length*.5)],p95Ms:a[Math.floor(a.length*.95)],meanMs:a.reduce((s,x)=>s+x,0)/a.length}},resetMetrics:()=>{frameTimes=[];frame=61}};
 
-// Preload independently of the first frame. A unavailable asset leaves the
-// existing procedural whale available; other residents and controls stay usable.
-const whaleAssetStatus={status:'loading',source:'procedural-fallback'};
-window.preview.whaleAsset={getState:()=>({...whaleAssetStatus})};
-loadWhaleAsset().then(asset=>{
- if(!asset){whaleAssetStatus.status='fallback';return;}
- try{const accepted=marine.setWhaleAsset(asset);whaleAssetStatus.status=accepted===false?'fallback':'ready';whaleAssetStatus.source=accepted===false?'procedural-fallback':'alenzo';}
- catch{whaleAssetStatus.status='fallback';}
-}).catch(()=>{whaleAssetStatus.status='fallback';});
-
 // Load only species requested by the selected rating, with two bounded
 // transfers at a time. Existing residents stay usable while originals arrive.
 const marineAssetLoader=createMarineAssetPreloader({
@@ -207,11 +197,16 @@ const marineAssetLoader=createMarineAssetPreloader({
   {kind:'turtle',minLevel:3},
   {kind:'manta',minLevel:4},
   {kind:'reefShark',minLevel:4.5},
+  {kind:'whaleShark',minLevel:5},
  ],
- loadAsset:kind=>loadMarineAsset(kind),
- registerAsset:(kind,asset,options)=>marine.setMarineAsset(kind,asset,options),
+ loadAsset:kind=>kind==='whaleShark'?loadWhaleAsset():loadMarineAsset(kind),
+ registerAsset:(kind,asset,options)=>kind==='whaleShark'?marine.setWhaleAsset(asset):marine.setMarineAsset(kind,asset,options),
 });
 requestMarineAssets=level=>marineAssetLoader.ensure(level);
+window.preview.whaleAsset={getState(){
+ const {status}=marineAssetLoader.getState().whaleShark;
+ return {status,source:status==='ready'?'alenzo':'procedural-fallback'};
+}};
 window.preview.marineAssets={getState:()=>marineAssetLoader.getState()};
 requestMarineAssets(marine.getState().level);
 

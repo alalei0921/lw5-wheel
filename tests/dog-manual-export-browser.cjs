@@ -80,6 +80,7 @@ async function client(t, state) {
     tracking.reads.push({op,date:body.p_date});
     if(op==='lw5_dog_flow_read' && tracking.hold)await tracking.hold;
     if(op==='lw5_dog_flow_read' && body.p_date===tracking.fail)return route.abort();
+    if (tracking.legacy) delete body.p_through;
     const response=await fixture.rpc(op,body);
     await route.fulfill({status:response.status,json:response.data,headers:{
       'Access-Control-Allow-Origin':origin,'Cache-Control':'no-store'
@@ -149,7 +150,7 @@ test('home → export: legacy 10 episodes, opt-in, all manual fields and network
   assert.equal(doc.version,1);
   assert.deepEqual(doc.periods,starts.map((s,i)=>({start:s,end:i===9?null:s})));
   assert.deepEqual(doc.days,validDays);
-  assert.deepEqual([...new Set(local())].sort(),[since,'2025-10-17','2025-10-18',today]);
+  assert.deepEqual(local(),[since],'one verified range covers the month');
   await context.setOffline(true);
   const requestCount=tracking.requests.length;
   await p.locator('#share-manual-copy').click();
@@ -205,6 +206,7 @@ test('failed flow read blocks partial export; locking removes pending UI and any
   await chooseAll(p);
   await sinceChoice(p);
   await p.locator('#share-manual-consent').check();
+  tracking.legacy=true; // Original service ignores the range argument.
   tracking.fail='2025-10-17';
   await p.locator('#share-manual-prepare').click();
   await expect(p.locator('#share-manual-status')).toContainText(/失败|重试|未能|未完成|中断/);
@@ -226,4 +228,16 @@ test('failed flow read blocks partial export; locking removes pending UI and any
     assert.equal(local().length,count);
     assert.deepEqual(await p.evaluate(()=>syntheticCopies),[]);
   } finally {release();}
+});
+
+test('manual export reads current notes again and includes disputes only when selected',async t=>{
+  const {p,fixture}=await client(t,legacyState([today]));
+  const read=await fixture.rpc('lw5_dog_read',{p_key:keys[1]});
+  const other={...read.data.state,moods:{[since]:'grumpy'},disputeDays:{[since]:true}};
+  assert.equal((await fixture.rpc('lw5_dog_save',{p_key:keys[1],p_revision:read.data.revision,p_state:other})).data.ok,true);
+  await chooseAll(p);
+  await p.locator('#share-flow-source').selectOption('none');
+  assert.deepEqual((await prepare(p)).days,[{date:since,flow:null,state:'暴躁'}]);
+  await p.locator('#share-disputes').check();
+  assert.deepEqual((await prepare(p)).days,[{date:since,flow:null,state:'暴躁',dispute:true}]);
 });
