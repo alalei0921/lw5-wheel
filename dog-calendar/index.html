@@ -7,12 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://lrtglriomkxjxmxpzivj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="theme-color" content="#f3f1e9">
   <title>狗狗日历 · LW &amp; 5</title>
-  <link rel="stylesheet" href="style.css?v=97">
-  <script src="../shared/dog-calendar-core-v3.js?calendar=97" defer></script>
+  <link rel="stylesheet" href="style.css?v=98">
+  <script src="../shared/dog-calendar-core-v3.js?calendar=98" defer></script>
   <script src="../shared/dog-status-v1.js?v=84" defer></script>
   <script src="manual-export.js?calendar=97" defer></script>
   <script src="period-sharing.js?calendar=97" defer></script>
-  <script src="app.js?calendar=97" defer></script>
+  <script src="app.js?calendar=98" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -77,10 +77,10 @@
           </div>
           <div class="calendar-footer">
             <div class="status-legend" role="group" aria-label="月历标记">
-              <span><i class="legend-ring" aria-hidden="true"></i>预计</span><span><i class="legend-solid" aria-hidden="true"></i>手动记录</span><span><i class="legend-start" aria-hidden="true"></i>开始日</span><span><b class="dispute-symbol" aria-hidden="true">⚑</b>纷争</span>
+              <span><i class="legend-ring" aria-hidden="true"></i><span id="forecast-legend">系统推算</span></span><span><i class="legend-solid" aria-hidden="true"></i>手动记录</span><span><i class="legend-start" aria-hidden="true"></i>开始日</span><span><b class="dispute-symbol" aria-hidden="true">⚑</b>纷争</span>
             </div>
             <div class="calendar-links">
-              <button type="button" id="demo-note" class="quiet-action" hidden>示例预估</button>
+              <button type="button" id="demo-note" class="quiet-action" hidden>设置我的周期</button>
               <a class="flow-jump" href="#flow-panel">记经量<svg aria-hidden="true"><use href="#i-down"/></svg></a>
             </div>
           </div>

@@ -57,7 +57,7 @@ test('last bleeding day can be backfilled, corrected, synced and kept after movi
   await p.locator('dialog .dg-x').click();
   await setEnd(p,'2026-11-14');
   assert.match(await p.locator('#selected-status').innerText(),/经期结束日/);
-  assert(!/预计/.test(await p.locator('#selected-status').innerText()));
+  assert.match(await p.locator('#selected-status').innerText(),/系统推算/);
   assert.deepEqual(cloud.state.periodEnds,{'2026-11-10':'2026-11-14'});
   assert.deepEqual(cloud.state.spans,old.spans);
   await sync(q);

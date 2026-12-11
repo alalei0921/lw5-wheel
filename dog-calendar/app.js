@@ -332,7 +332,7 @@
   function statusLabel(info) {
     if (!info) return '';
     if (info.kind === 'logged') return '手动记录 · ' + info.mood.name;
-    const source = info.kind === 'demo' ? '示例预计' : '预计';
+    const source = info.kind === 'demo' ? '示例推算' : '系统推算';
     return source + ' · ' + info.mood.name + '（' + PHASES[ORDER.indexOf(info.mood.id)] + '）';
   }
   function render() {
@@ -354,19 +354,12 @@
     if (id('period-actions')) id('period-actions').hidden = !model.configured;
     if (id('period-end-btn')) id('period-end-btn').disabled = !model.anchor;
     setText('period-end-text', periods.some(period => period.start === model.anchor) ? '更正经期结束日' : '记经期结束日');
-    const note = id('demo-note');
-    if (note) {
-      note.hidden = model.personal;
-      if (!model.personal) {
-        note.textContent = '示例预估';
-        note.setAttribute('aria-label', '正在查看示例预估，点此设置自己的周期');
-      }
-    }
     const first = dateAt(year, month, 1);
     const leading = (first.getUTCDay() + 6) % 7;
     const count = dateAt(year, month + 1, 0).getUTCDate();
     const total = Math.ceil((count + leading) / 7) * 7;
     const fragment = document.createDocumentFragment();
+    let hasExamples = false;
     for (let i = 0; i < total; i++) {
       const date = dateAt(year, month, i - leading + 1);
       const isOutside = date.getUTCMonth() !== month - 1;
@@ -397,7 +390,10 @@
         cell.classList.add(info.mood.id, logged ? 'is-recorded' : 'is-forecast');
         if (logged) cell.classList.add('is-logged');
         if (!logged) cell.style.setProperty('--day-wash', info.wash);
-        if (info.kind === 'demo') cell.classList.add('is-demo');
+        if (info.kind === 'demo') {
+          cell.classList.add('is-demo');
+          hasExamples = true;
+        }
       }
       if (model.anchor === key) cell.classList.add('has-period-start');
       const dispute = model.disputeDays?.[key] === true;
@@ -430,6 +426,8 @@
       fragment.append(cell);
     }
     id('calendar-grid').replaceChildren(fragment);
+    setText('forecast-legend', hasExamples ? '示例推算' : '系统推算');
+    id('demo-note').hidden = !hasExamples;
     const detail = status(selected, today);
     setText('selected-date', titleDate(selected));
     setText('selected-weekday', weekday(selected));
@@ -437,8 +435,7 @@
     const hasStart = model.anchor === selected;
     const actualPeriod = periods.find(period => selected >= period.start && selected <= period.end);
     const periodLabel = ends.has(selected) ? '经期结束日' : actualPeriod ? '已记经期' : '';
-    setText('selected-status', [hasStart ? '月经第一天' : '', periodLabel,
-      actualPeriod && detail?.kind !== 'logged' ? '' : infoText].filter(Boolean).join(' · '));
+    setText('selected-status', [hasStart ? '月经第一天' : '', periodLabel, infoText].filter(Boolean).join(' · '));
     const recordHint = document.querySelector('.recorder-head > span');
     if (recordHint) recordHint.textContent = selected > today ? '未来日期可查看预计' : '点一只狗，记下状态';
     const options = [...document.querySelectorAll('#mood-options [data-mood]')];
@@ -715,7 +712,7 @@
       '<button type="button" class="dg-auto" data-flow-date="'+recordDate+'">记 '+recordDate+' 的经量</button>'+
       (entries?'<ul class="dg-period-list">'+entries+'</ul>':'<p class="dg-hint">还没有经期记录。</p>')+
       '<button type="button" class="dg-auto dg-add-period">＋ 补记另一次开始</button>'+
-      '<p class="dg-hint">日历颜色只是预计，不能用来确定排卵、黄体期或避孕。</p>','关闭记录',()=>{});
+      '<p class="dg-hint">空心圈表示推算，实心点表示手动记录。日历配色不能用来确定排卵、黄体期或避孕。</p>','关闭记录',()=>{});
     if (!el) return;
     el.addEventListener('click',event=>{
       const b=event.target.closest('button');if(!b) return;

@@ -21,6 +21,8 @@
     return [bleed, afterBleed, middleDays, interval - bleed - afterBleed - middleDays];
   }
   const DEFAULT_SPANS = autoSpans(28, 5);
+  // A fixed sample cycle keeps an example date the same color on later visits.
+  const EXAMPLE_START = '2000-01-01';
   const ORDER = MOODS.map(mood => mood.id);
   function pad(value) { return String(value).padStart(2, '0'); }
   function dayKey(date) { return date.toISOString().slice(0, 10); }
@@ -158,23 +160,37 @@
     });
     return 'rgb(' + channels.join(',') + ')';
   }
+  function historicalStart(model, key, today) {
+    // Use the cycle that applied on this date. Before the first known start,
+    // count backwards from that start using the configured cycle length.
+    const active = model.anchor <= today ? model.anchor : '';
+    let latest = active <= key ? active : '';
+    let earliest = active;
+    for (const {start} of model.periodEpisodes || []) {
+      if (start > today) continue;
+      if (!earliest || start < earliest) earliest = start;
+      if (start <= key && start > latest) latest = start;
+    }
+    return latest || earliest;
+  }
   function status(model, key, today) {
     if (ORDER.includes(model.moods[key])) {
       const mood = M(model.moods[key]);
       return { mood, kind: 'logged', wash: mood.wash };
     }
-    const demo = !model.personal;
     const distance = apart(key, today);
-    if (distance > 30 || (!demo && distance < 0) || (demo && key < today.slice(0, 7) + '-01')) return null;
-    const anchor = demo ? dayAfter(today, -9) : model.anchor;
-    if (!anchor || (!demo && key < anchor)) return null;
+    if (distance > 30) return null;
+    const start = distance < 0 ? historicalStart(model, key, today) : model.anchor;
+    const demo = !model.personal || (!start && distance < 0);
+    const anchor = demo ? EXAMPLE_START : start;
+    if (!anchor || (!demo && distance >= 0 && key < anchor)) return null;
     let spans = demo ? DEFAULT_SPANS : model.spans;
     const length = spans.reduce((a, b) => a + b);
     const offset = apart(key, anchor);
     // An actual end updates only this cycle's automatic colors. The next
     // cycle still uses the configured defaults; manual colors stay intact.
     const end = model.periodEnds?.[anchor];
-    if (!demo && !model.customSpans && offset < length && end <= today && validPeriodEnd(anchor, end)) {
+    if (!demo && !model.customSpans && offset >= 0 && offset < length && end <= today && validPeriodEnd(anchor, end)) {
       spans = autoSpans(length, apart(end, anchor) + 1) || spans;
     }
     let index = ((offset % length) + length) % length;

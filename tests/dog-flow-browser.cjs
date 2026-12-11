@@ -132,7 +132,7 @@ test('calendar legend matches date markers and preserves manual status across na
     await p.locator('dialog .dg-x').click();
 
     await selectDate(p,future);
-    await expect(p.locator('#selected-status')).toContainText('预计 · 疲劳');
+    await expect(p.locator('#selected-status')).toContainText('系统推算 · 疲劳');
     await p.locator('#next-month').click();
     await p.locator('#prev-month').click();
     await p.clock.setFixedTime(new Date(future+'T04:00:00Z'));
@@ -147,6 +147,71 @@ test('calendar legend matches date markers and preserves manual status across na
     assert.ok(rpcCalls.every(({op})=>['lw5_dog_read','lw5_dog_flow_read'].includes(op)));
     assert.deepEqual((await f.rpc('lw5_dog_read',{p_key:keys[0]})).data.state,original);
     assert.deepEqual(errors,[]);
+  }finally{await c.close();}
+});
+
+test('past months project the cycle backwards, keep gradual colors and reserve solid dots for manual moods',async()=>{
+  const logged='2025-08-21', flagged='2025-08-20';
+  const original={...fixtureState,moods:{[logged]:'grumpy'},disputeDays:{[flagged]:true}};
+  const f=await fixture(original);
+  const {p,c,rpcCalls,errors}=await client(f,320,568);
+  try {
+    await expect(dateButton(p,prior)).toHaveAttribute('data-kind','forecast');
+    await p.locator('#prev-month').click();
+    const month=p.locator('#calendar-grid .day[data-date^="2025-08-"]');
+    await expect(month).toHaveCount(31);
+    await expect(p.locator('#calendar-grid .day[data-date^="2025-08-"][data-kind=forecast]')).toHaveCount(30);
+    // August 2 predates both known starts. Its tone follows the earliest (Aug 17),
+    // whereas dates after Aug 17 use that actual cycle until the Sep 16 start.
+    await expect(dateButton(p,'2025-08-02')).toHaveAttribute('data-tone','best');
+    await expect(dateButton(p,'2025-08-17')).toHaveAttribute('data-tone','tired');
+    await expect(dateButton(p,'2025-08-22')).toHaveAttribute('data-tone','good');
+    await expect(dateButton(p,flagged)).toHaveAccessibleName(/已标记纷争/);
+    await expect(dateButton(p,flagged).locator('.day-marker')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await selectDate(p,flagged);
+    await expect(p.locator('#selected-status')).toContainText('系统推算');
+    await expect(p.locator('#selected-status')).toContainText('已记经期');
+    const shades=await month.evaluateAll(cells=>cells.filter(cell=>cell.dataset.kind==='forecast' && cell.dataset.tone==='good')
+      .map(cell=>getComputedStyle(cell).backgroundColor));
+    assert.ok(new Set(shades).size>2,'Historical phase transitions retain their gradient');
+    await selectDate(p,logged);
+    await expect(dateButton(p,logged)).toHaveAttribute('data-kind','logged');
+    await expect(p.locator('#selected-status')).toContainText('手动记录 · 暴躁');
+    const grumpy=await p.locator('.mood-option.grumpy i').evaluate(el=>getComputedStyle(el).backgroundColor);
+    await expect(dateButton(p,logged).locator('.day-marker')).toHaveCSS('background-color',grumpy);
+    await expect(p.locator('.has-period-start')).toHaveCount(0);
+    await p.locator('#today-btn').click();
+    await p.locator('#next-month').click();
+    await expect(dateButton(p,'2025-10-19')).toHaveAttribute('data-kind','forecast');
+    assert.equal(await dateButton(p,'2025-10-20').getAttribute('data-kind'),null);
+    assert.ok(rpcCalls.every(({op})=>['lw5_dog_read','lw5_dog_flow_read'].includes(op)));
+    assert.deepEqual((await f.rpc('lw5_dog_read',{p_key:keys[0]})).data.state,original);
+    assert.deepEqual(errors,[]);
+  }finally{await c.close();}
+});
+
+for(const personal of [true,false]) test('history without a known start labels its estimates as examples (personal='+personal+')',async()=>{
+  const original={...fixtureState,personal,configured:personal,anchor:'',starts:[],periodEpisodes:[],periodEnds:{},
+    moods:{[prior]:'good'},disputeDays:{'2025-09-17':true}};
+  const f=await fixture(original), {p,c,rpcCalls}=await client(f,390,844);
+  try {
+    await expect(dateButton(p,prior)).toHaveAttribute('data-kind','logged');
+    const flagged=dateButton(p,'2025-09-17');
+    await expect(flagged).toHaveAccessibleName(/已标记纷争/);
+    await expect(flagged).toHaveAccessibleName(/示例推算/);
+    await expect(flagged.locator('.day-marker')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    if(personal) assert.equal(await dateButton(p,day).getAttribute('data-tone'),null);
+    if(!personal) await p.locator('dialog[open] .dg-minor').click();
+    await p.locator('#prev-month').click();
+    const august=p.locator('.day.is-forecast[data-date^="2025-08-"]');
+    await expect(august).toHaveCount(31);
+    await expect(dateButton(p,'2025-08-01')).toHaveAccessibleName(/示例推算/);
+    const tones=()=>august.evaluateAll(days=>days.map(el=>[el.dataset.tone,getComputedStyle(el).backgroundColor]));
+    const before=await tones();
+    await p.clock.setFixedTime(new Date(future+'T04:00:00Z'));
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    assert.deepEqual(await tones(),before,'A new day must not recolor old example dates');
+    assert.ok(rpcCalls.every(({op})=>op==='lw5_dog_read'));
   }finally{await c.close();}
 });
 
