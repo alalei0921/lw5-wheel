@@ -9,7 +9,6 @@
   const text = document.querySelector('#connectionText')
   const direct = document.querySelector('#connectionDirect')
   const localHome = local.origins.length === 1 && local.origins[0] === location.origin
-  const cancel = document.querySelector('#cancelDirect')
   const canSwitch = !localHome && direct && new URL(direct.href).origin !== location.origin
   // A failed CORS fetch, including one blocked before dispatch, cannot tell
   // us whether the bridge received anything. Bound automatic work, not taps.
@@ -23,7 +22,7 @@
     const visual = !available() ? 'paused' : holding ? 'checking' :
       online ? 'online' : unconfirmed ? 'retrying' : 'checking'
     const message = {
-      checking:'正在连接…', online:'已连接中控',
+      checking:'正在连接…', online:localHome ? '已直连家庭中控' : '已发现家庭中控',
       retrying:canSwitch ? '无法自动确认，请点' : '暂未确认，点图标重试', paused:'网络离线，等待联网'
     }[visual]
     // A periodic local check must not cause a green icon to blink every 15 s.
@@ -34,7 +33,7 @@
     if (!note) return
     clearTimeout(hideTimer)
     if (text.textContent !== message) text.textContent = message
-    direct.hidden = !canSwitch || visual !== 'retrying' || cancel?.hidden === false
+    direct.hidden = !canSwitch || visual !== 'retrying'
     note.hidden = away || document.hidden || (silent && (online || visual === 'checking'))
     if (visual === 'online' && !note.hidden) hideTimer = setTimeout(() => { note.hidden = true }, 2200)
   }

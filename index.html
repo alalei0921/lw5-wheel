@@ -932,7 +932,7 @@
   <script defer src="./shared/scene-depth-v1.js"></script>
   <link rel="stylesheet" href="./felt/home.css?ui=105">
   <script defer src="./felt/home.js?ui=99"></script>
-  <script defer src="./felt/limen.js?ui=106"></script>
+  <script defer src="./felt/limen.js?ui=107"></script>
   <script defer src="./felt/sleep.js"></script>
   <script defer src="./felt/shades.js?ui=99"></script>
 </head>
@@ -958,7 +958,7 @@
     </div>
   </dialog>
   <dialog id="toolboxDialog" class="toolbox-dialog" aria-labelledby="toolboxTitle">
-    <div class="toolbox-head"><div><h2 id="toolboxTitle">工具箱</h2></div><a class="home-lan" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" aria-label="在家庭 Wi-Fi 上打开中控直连首页">家庭直连 <svg class="i"><use href="#i-next"/></svg></a><button id="toolboxClose" type="button" aria-label="关闭工具箱" autofocus>×</button></div>
+    <div class="toolbox-head"><div><h2 id="toolboxTitle">工具箱</h2></div><a class="home-lan" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" aria-label="在家庭 Wi-Fi 上打开中控直连首页">家庭直连 · 跳转 <svg aria-hidden="true" class="i"><use href="#i-leave"/></svg></a><button id="toolboxClose" type="button" aria-label="关闭工具箱" autofocus>×</button></div>
     <div class="toolbox-grid">
       <button class="toolbox-item peach" type="button" data-tool="wheel"><img src="./felt/wheel.webp" alt="" loading="lazy"><b>美食转盘</b></button>
       <button class="toolbox-item mint" type="button" data-tool="stock"><img src="./felt/stock.webp" alt="" loading="lazy"><b>仓储管理</b></button>
@@ -1042,6 +1042,7 @@
     <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.4" cy="12" r="2.15"/><circle cx="12" cy="12" r="2.15"/><circle cx="19.6" cy="12" r="2.15"/></g></symbol>
     <symbol id="i-house" viewBox="0 0 24 24"><path d="m2.5 11 8.1-7.1q1.35-1.25 2.8 0l8.1 7.1M5 10v8.3Q5 21 7.5 21h9q2.5 0 2.5-2.7V10"/><path fill="currentColor" stroke-width=".9" d="M12 17.4c-6.6-3.45-2.7-7.3 0-4.6 2.7-2.7 6.6 1.15 0 4.6Z"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M11.9 20.6C8.5 18.6 1.6 14.2 2 8.9c.4-5.6 6.5-7 10-2.55 3.55-4.45 9.6-3.05 10 2.55.45 5.3-6.45 9.7-10.1 11.7Z"/></symbol>
+    <symbol id="i-leave" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5H19V18"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5.5 6.3 6.5L9 18.5"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
     <symbol id="i-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.4"/><path d="M5 12C-9 26 29.5 9 21 6.7L18.3 7" stroke-width="1.9"/></symbol>
@@ -1093,8 +1094,7 @@
         <button type="button" class="sky-btn" id="updateBtn" aria-label="一键更新">一键更新</button>
         <div id="connectionNote" hidden>
           <span id="connectionText" role="status"></span>
-          <button type="button" id="cancelDirect" hidden>即将直连 · 取消</button>
-          <a id="connectionDirect" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" hidden>家庭直连<svg aria-hidden="true" class="i"><use href="#i-next"/></svg></a>
+          <a id="connectionDirect" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" hidden>家庭直连<svg aria-hidden="true" class="i"><use href="#i-leave"/></svg></a>
         </div>
       </nav>
     </header>
@@ -1151,8 +1151,8 @@
   </div>
 
   <script src="./shared/local-control-v1.js"></script>
-  <script src="./felt/connection.js?ui=105"></script>
-  <script src="./felt/direct.js?ui=101"></script>
+  <script src="./felt/connection.js?ui=107"></script>
+  <script src="./felt/direct.js?ui=107"></script>
   <script>
     // Register PWA service worker
     (function(){

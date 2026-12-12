@@ -44,22 +44,18 @@
       .scene .clouds{top:0;height:18cqh}
     }
     #limenFilm{
-      position:fixed;inset:0;margin:0;padding:0;border:0;background:#000;
-      width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;
+      position:fixed;inset:0 auto auto 0;margin:0;border:0;background:#000;
+      box-sizing:border-box;padding:var(--inset) var(--right) var(--base) var(--left);
+      width:100%;height:100%;max-width:none;max-height:none;
       overflow:hidden;overscroll-behavior:none;touch-action:manipulation;user-select:none
     }
     #limenFilm::backdrop{background:#000}
     #limenFilm video{
-      display:block;width:100%;height:100%;object-fit:contain;pointer-events:none
-    }
-    @media (max-aspect-ratio:3/4){
-      #limenFilm video{
-        position:absolute;left:50%;top:50%;width:100vh;width:100dvh;height:100vw;
-        max-width:none;max-height:none;transform:translate(-50%,-50%) rotate(90deg)
-      }
+      position:absolute;display:block;max-width:none;max-height:none;
+      object-fit:contain;object-position:center;pointer-events:none;transform-origin:center
     }
     #limenFilm button{
-      position:absolute;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));
+      position:absolute;z-index:1;top:max(8px,var(--inset));right:max(8px,var(--right));
       height:44px;width:44px;padding:0;border:0;border-radius:50%;cursor:pointer;
       background:radial-gradient(#0005 45%,transparent 48%);color:#fffc
     }
@@ -97,12 +93,68 @@
   film.append(close)
   document.body.append(film)
 
-  let video, resumeMusic = false, timer
+  let video, resumeMusic = false, timer, stopLayout
   const bgm = document.getElementById('homeBgm')
+
+  // The web view can resize independently of the screen, including while
+  // the dialog is closed. Measure the visible area on this tap, not the sky
+  // column or viewport units retained from a previous fold orientation.
+  function trackLayout(current) {
+    const viewport = window.visualViewport
+    const events = new AbortController()
+    const listen = (target, type) => target?.addEventListener(type, refresh, {signal: events.signal})
+    let frame
+    function fit() {
+      if (video !== current || !film.open || current.webkitDisplayingFullscreen) return
+      const w = viewport?.width || document.documentElement.clientWidth || innerWidth
+      const h = viewport?.height || document.documentElement.clientHeight || innerHeight
+      if (!(w > 0 && h > 0)) return
+      film.style.left = (viewport?.offsetLeft || 0) + 'px'
+      film.style.top = (viewport?.offsetTop || 0) + 'px'
+      film.style.width = w + 'px'
+      film.style.height = h + 'px'
+      const css = getComputedStyle(film)
+      const left = parseFloat(css.paddingLeft), top = parseFloat(css.paddingTop)
+      const width = w - left - parseFloat(css.paddingRight)
+      const height = h - top - parseFloat(css.paddingBottom)
+      if (!(width > 0 && height > 0)) return
+      // Both encodes are 32:15. Reserve that exact rectangle before metadata
+      // arrives, then use the decoded dimensions even after a source change.
+      const ratio = current.videoWidth && current.videoHeight ? current.videoWidth / current.videoHeight : 32 / 15
+      const turn = width / height <= .75
+      const vw = Math.min(turn ? height : width, (turn ? width : height) * ratio)
+      const vh = vw / ratio
+      current.style.width = vw + 'px'
+      current.style.height = vh + 'px'
+      current.style.left = (left + (width - vw) / 2) + 'px'
+      current.style.top = (top + (height - vh) / 2) + 'px'
+      current.style.transform = turn ? 'rotate(90deg)' : 'none'
+    }
+    function refresh() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(fit)
+    }
+    for (const type of ['resize','orientationchange','pageshow']) listen(window, type)
+    for (const type of ['resize','scroll']) listen(viewport, type)
+    for (const type of ['loadedmetadata','resize','playing','webkitendfullscreen']) listen(current, type)
+    listen(document, 'fullscreenchange')
+    listen(document, 'visibilitychange')
+    const observer = window.ResizeObserver && new ResizeObserver(refresh)
+    observer?.observe(document.documentElement)
+    fit()
+    refresh()
+    return () => {
+      events.abort()
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }
 
   function dismiss(fromHistory = false) {
     if (!video) return
     clearTimeout(timer)
+    stopLayout?.()
+    stopLayout = null
     const current = video
     video = null
     current.pause()
@@ -110,6 +162,7 @@
     current.load()
     current.remove()
     film.close()
+    if (!document.hidden && launch.isConnected) launch.focus({preventScroll:true})
     if (!fromHistory && history.state?.lw5Film) history.back()
     if (resumeMusic && !document.hidden) bgm.play().catch(() => {})
     resumeMusic = false
@@ -125,6 +178,7 @@
     video = current
     film.prepend(current)
     film.showModal()
+    stopLayout = trackLayout(current)
     resumeMusic = bgm && !bgm.paused
     if (resumeMusic) bgm.pause()
     // One same-URL entry makes Back dismiss the video without opening a tool.

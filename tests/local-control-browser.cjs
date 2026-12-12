@@ -83,7 +83,7 @@ test('the home retries an unverified service with backoff and visibly responds t
     assert(await message.isVisible());
     assert(!await s.page.locator('#connectionDirect').isVisible());
     await s.page.locator('#homeConnection[data-indicator=online]').waitFor();
-    assert.equal(await message.innerText(),'已连接中控');
+    assert.equal(await message.innerText(),'已发现家庭中控');
     assert.equal(probes.length,afterSuccess+3);
     assert.deepEqual(s.navigations,[]);assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
@@ -218,7 +218,7 @@ test('a stalled verified handoff only changes the light count on a matching cont
   } finally {await s.context.close();}
 });
 
-test('a recent explicit direct choice can reopen only the fixed home, and cancel or Back keeps the public home',async()=>{
+test('a recent LAN choice stays on the public home until a direct link is tapped',async()=>{
   const s=await setup({https:true,winner:null});
   try {
     const home='http://192.168.1.136:8788/home/',requests=[];
@@ -229,22 +229,24 @@ test('a recent explicit direct choice can reopen only the fixed home, and cancel
     });
     const open=()=>s.page.goto(s.base+'/');
     await open();
-    await s.page.locator('#connectionDirect').tap();
-    await s.page.waitForURL(home);
+    const key='lw5.home.lastDirect.v1';
+    const old=String(Date.now()-90000);
+    await s.page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,old]);
     await open();
-    await s.page.locator('#cancelDirect').waitFor();
+    await s.page.locator('#connectionDirect').waitFor();
+    await s.page.waitForTimeout(3200);
+    assert.equal(s.page.url(),s.base+'/');
+    assert.equal(await s.page.locator('#cancelDirect').count(),0);
+    assert.deepEqual(requests,[]);
+    assert.match(await s.page.locator('#connectionDirect').getAttribute('aria-label'),/跳转/);
+    await s.page.locator('#connectionDirect').tap();
     await s.page.waitForURL(home);
     await s.page.goBack();
     await s.page.locator('#connectionDirect').waitFor();
-    assert(await s.page.locator('#cancelDirect').isHidden());
-    await open();
-    await s.page.locator('#cancelDirect').tap();
-    await s.page.locator('#connectionDirect').waitFor();
-    assert.equal(await s.page.evaluate(()=>localStorage.getItem('lw5.home.lastDirect.v1')),null);
-    await s.page.evaluate(()=>localStorage.setItem('lw5.home.lastDirect.v1',String(Date.now()-31*60000)));
-    await open();
-    await s.page.locator('#connectionDirect').waitFor();
-    assert(await s.page.locator('#cancelDirect').isHidden());
+    assert.equal(await s.page.evaluate(k=>localStorage.getItem(k),key),old);
+    await s.page.locator('#toolboxLaunch').tap();
+    await s.page.locator('.home-lan').tap();
+    await s.page.waitForURL(home);
     assert.deepEqual(requests,[['GET',home,null],['GET',home,null]]);
     assert.deepEqual(s.navigations,[]);assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   }finally{await s.context.close();}
