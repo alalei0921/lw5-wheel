@@ -932,6 +932,7 @@
   <script defer src="./shared/scene-depth-v1.js"></script>
   <link rel="stylesheet" href="./felt/home.css?ui=101">
   <script defer src="./felt/home.js?ui=99"></script>
+  <script defer src="./felt/limen.js?ui=104"></script>
   <script defer src="./felt/sleep.js"></script>
   <script defer src="./felt/shades.js?ui=99"></script>
 </head>
@@ -1689,7 +1690,7 @@
       }
 
       async function tryPlay(){
-        if (!bgm || on !== '1') return;
+        if (!bgm || on !== '1' || document.getElementById('limenFilm')?.open) return;
         const attempt = ++playAttempt;
         try {
           bgm.volume = 0.55;
@@ -1718,7 +1719,9 @@
       // 尝试自动播放；失败的话用户点按钮即可
       tryPlay();
       // 兜底：首次触摸/点击时再 kick 一次
-      const kick = (event) => { if (!btn.contains(event.target)) tryPlay(); };
+      const kick = (event) => {
+        if (!btn.contains(event.target) && !event.target.closest?.('#limenLaunch, #limenFilm')) tryPlay();
+      };
       window.addEventListener('touchstart', kick, { once:true, passive:true });
       window.addEventListener('click', kick, { once:true });
 

@@ -49,6 +49,11 @@ test('offline manifest covers every module and shared asset without eager heavy 
   }
   for(const file of ['shared/supplements-v1.js','shared/supplements-store-v1.js','shared/supplements-v1.css','conflict/index.html','stock/bg.jpg','smart-home/panel-mute.html','shared/app-ui-v1.js','shared/local-control-v1.js','shared/elevator-v1.js','shared/elevator-ascent-v1.js','shared/particle-light-v1.js','shared/scene-depth-v1.js','shared/elevator-v1.css','shared/elevator-config-v1.js'])assert(s.installed.includes(scope+file));
   assert(s.installed.includes(scope+'smart-home/lights-demo.html'));
+  assert(s.installed.includes(scope+'felt/limen.js?ui=104'));
+  // A play gesture should fetch the film directly, including WebKit range requests.
+  for (const headers of [new Headers(),new Headers({range:'bytes=0-1'})]) {
+    assert.equal(await s.event('fetch',s.request('felt/limen-v1.mp4',{mode:'no-cors',headers})),undefined);
+  }
   const media=s.installed.filter(url=>url.includes('.m4a')||url.includes('.mp4')||url.includes('/lights-film/')||url.includes('room-data'));
   assert.deepEqual(media,[]);
   assert(s.installed.includes(scope+'smart-home/lights-preview.html'));

@@ -1,10 +1,11 @@
-const CACHE = 'lw5-home-v103-whale';
+const CACHE = 'lw5-home-v104-limen';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
   './index.html',
   './classic.html',
   './felt/home.js?ui=99',
+  './felt/limen.js?ui=104',
   './felt/connection.js?ui=101',
   './felt/direct.js?ui=101',
   './felt/shades.js?ui=99',
