@@ -130,11 +130,26 @@
     // One same-URL entry makes Back dismiss the video without opening a tool.
     try { history.pushState({...history.state, lw5Film:true}, '') } catch {}
     function finish() { if (video === current) dismiss() }
+    // Prefer the 60 fps encode for each new tap. Reuse the same element so
+    // an emergency quality change keeps inline playback and the original gesture.
+    let lightweight = false
+    function recover() {
+      if (video !== current) return
+      if (lightweight) return finish()
+      lightweight = true
+      const position = current.currentTime
+      if (position > 0) {
+        current.addEventListener('loadedmetadata', () => {
+          if (video === current) current.currentTime = Math.min(position, current.duration)
+        }, {once:true})
+      }
+      startSource()
+    }
     function waiting() {
       if (video !== current) return
       film.classList.add('loading')
       clearTimeout(timer)
-      timer = setTimeout(finish, 20000)
+      timer = setTimeout(recover, lightweight ? 20000 : 12000)
     }
     current.addEventListener('waiting', waiting)
     current.addEventListener('playing', () => {
@@ -143,11 +158,20 @@
       clearTimeout(timer)
     })
     current.addEventListener('ended', finish)
-    current.addEventListener('error', finish)
-    waiting()
-    // Keep play() inside the tap handler so mobile browsers allow sound.
-    current.src = './felt/limen-v1.mp4'
-    current.play().catch(finish)
+    current.addEventListener('error', () => {
+      if (current.error) recover()
+    })
+    function startSource() {
+      waiting()
+      const low = lightweight
+      current.src = low ? './felt/limen-v1.mp4' : './felt/limen-v2.mp4'
+      current.play().catch(err => {
+        if (video !== current || low !== lightweight) return
+        if (err.name === 'NotAllowedError') return finish()
+        recover()
+      })
+    }
+    startSource()
   }
 
   launch.addEventListener('click', play)
