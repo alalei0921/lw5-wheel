@@ -1,4 +1,3 @@
-import {finishRig} from './reef-finish.js';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
@@ -54,10 +53,6 @@ export function prepareWhaleAsset(gltf,verified=false){
  const normalizer=new T.Group();normalizer.name='whale-uniform-display';normalizer.scale.setScalar(uniformScale);normalizer.position.copy(center).multiplyScalar(-uniformScale);normalizer.add(alignment);
  const template=new T.Group();template.name='whale-asset-template';template.add(normalizer);mixer.stopAllAction();mixer.uncacheRoot(original);mixer.setTime(0);template.updateMatrixWorld(true);
  const size=nativeSize.clone().multiplyScalar(uniformScale),bounds=Object.freeze({length:size.x+BOUNDS_MARGIN*2,width:size.z+BOUNDS_MARGIN*2,halfHeight:size.y/2+BOUNDS_MARGIN,radius:Math.hypot(size.x/2,size.z/2)+BOUNDS_MARGIN});
- // Use the same frame zero as the baked sampling, not an unposed skeleton.
- const still=new T.AnimationMixer(template);still.clipAction(clip).play();still.setTime(0);
- template.updateMatrixWorld(true);body.skeleton.update();finishRig('whaleShark',bodies,bounds);
- still.stopAllAction();still.uncacheRoot(template);template.updateMatrixWorld(true);
  const shared=collectResources(template),instances=new Set();let disposed=false,created=0,released=0;
  const sampling=Object.freeze({mode:verified?'offline-verified':'resampled',clip:clip.name,duration:clip.duration,sampleHz:SAMPLE_HZ,samples:samples.length,vertices:body.geometry.attributes.position.count,vertexSamples,margin:BOUNDS_MARGIN,nativeMin:envelope.min.toArray(),nativeMax:envelope.max.toArray(),uniformScale,headingRotation:alignment.rotation.y,displaySize:size.toArray()});
  const triangles=(body.geometry.index?body.geometry.index.count:body.geometry.attributes.position.count)/3,availableClips=gltf.animations.map(a=>a.name),omittedEnvironment=gltf.parser?.__whaleOmitted||removed.map(o=>o.name);
