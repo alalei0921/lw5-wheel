@@ -55,7 +55,7 @@ test('classic and visual fixtures never probe on open; normal home only checks t
   }
 });
 
-test('the home retries an unverified service each second and visibly responds to a tap without commanding devices',{timeout:15000},async()=>{
+test('the home retries an unverified service with backoff and visibly responds to a tap without commanding devices',{timeout:15000},async()=>{
   const s=await setup({winner:null});
   try {
     const probes=[];
@@ -63,17 +63,16 @@ test('the home retries an unverified service each second and visibly responds to
       const req=route.request(),url=new URL(req.url());
       assert.equal(req.method(),'GET');assert(knownOrigins.includes(url.origin));
       assert.equal(req.postData(),null);probes.push(url.origin);
-      return route.fulfill({json:{ok:true,service:probes.length>9?'lw5-local-control':'not-the-bridge'},headers:{'access-control-allow-origin':s.base}});
+      return route.fulfill({json:{ok:true,service:probes.length>6?'lw5-local-control':'not-the-bridge'},headers:{'access-control-allow-origin':s.base}});
     });
     const button=s.page.locator('#homeConnection'), message=s.page.locator('#connectionText');
     await s.page.goto(s.base+'/');
     await s.page.locator('#homeConnection[data-indicator="retrying"]').waitFor();
-    assert.match(await message.innerText(),/^(正在重试…|已试 [23] 次)$/);
-    await s.page.waitForFunction(()=>/^已试 [23] 次$/.test(document.querySelector('#connectionText').textContent));
+    assert.equal(await message.textContent(),'无法自动确认，请点');
     assert(await s.page.locator('#connectionDirect').isVisible());
     // Wait through two automatic retries before making the controller available.
-    await s.page.locator('#homeConnection[data-state="online"]').waitFor();
-    assert.equal(probes.length,12);
+    await s.page.locator('#homeConnection[data-state="online"]').waitFor({timeout:10000});
+    assert.equal(probes.length,9);
     for(let i=0;i<probes.length;i+=3)assert.deepEqual(probes.slice(i,i+3).sort(),knownOrigins.slice().sort());
     const afterSuccess=probes.length;
     await s.page.waitForTimeout(1200);

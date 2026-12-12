@@ -11,23 +11,25 @@
   const localHome = local.origins.length === 1 && local.origins[0] === location.origin
   const cancel = document.querySelector('#cancelDirect')
   const canSwitch = !localHome && direct && new URL(direct.href).origin !== location.origin
-  const lifetime = 15000, interval = 1000
-  let recent = null, current = null, away = false, failures = 0
+  // A failed CORS fetch, including one blocked before dispatch, cannot tell
+  // us whether the bridge received anything. Bound automatic work, not taps.
+  const lifetime = 15000, delays = [2000, 5000]
+  let recent = null, current = null, away = false, nextDelay = 0
   let silent = false, wasOnline = false
-  let retryTimer, feedbackTimer, hideTimer, holding = false, retrying = false
+  let retryTimer, networkTimer, feedbackTimer, hideTimer, holding = false, unconfirmed = false
 
   function render() {
     const online = button.dataset.state === 'online'
     const visual = !available() ? 'paused' : holding ? 'checking' :
-      online ? 'online' : retrying ? 'retrying' : 'checking'
-    const tries = failures > 999 ? '999+' : String(failures)
+      online ? 'online' : unconfirmed ? 'retrying' : 'checking'
     const message = {
-      checking:'正在连接…', online:'已连接中控', retrying:failures < 2 ? '正在重试…' : '已试 ' + tries + ' 次', paused:'网络离线，等待联网'
+      checking:'正在连接…', online:'已连接中控',
+      retrying:canSwitch ? '无法自动确认，请点' : '暂未确认，点图标重试', paused:'网络离线，等待联网'
     }[visual]
     // A periodic local check must not cause a green icon to blink every 15 s.
     if (silent && visual === 'checking' && wasOnline && button.dataset.indicator === 'online') return
     if (button.dataset.indicator !== visual) button.dataset.indicator = visual
-    button.title = '家庭中控，' + (visual === 'retrying' ? '正在重试，尚未连接' : message) + '，点按重新检查'
+    button.title = '家庭中控，' + message + (visual === 'retrying' && canSwitch ? '家庭直连' : '') + '，点按重新检查'
     button.setAttribute('aria-label', button.title)
     if (!note) return
     clearTimeout(hideTimer)
@@ -58,8 +60,8 @@
     if (!available() || !fresh(probe.start, local.timeoutMs) || !local.origins.includes(origin)) origin = null
     recent = origin ? {origin, time: Date.now()} : null
     button.dataset.state = origin ? 'online' : 'offline'
-    retrying = !origin && available()
-    failures = retrying ? failures + 1 : 0
+    unconfirmed = !origin && available()
+    if (origin) nextDelay = 0
     if (!origin) silent = false
     wasOnline = Boolean(origin)
     if (localHome) {
@@ -71,13 +73,12 @@
       } catch {}
     }
     render()
-    if (retrying) {
-      // Keep a one-second cadence without overlapping a slow identity check.
-      // Only discover() can be scheduled. Never retain a device command here.
-      const elapsed = Math.max(0, Date.now() - probe.start)
+    if (unconfirmed && nextDelay < delays.length) {
+      // Only the same read-only identity check used by the status button.
+      // Keep the manual link stable while a background check is pending.
       retryTimer = setTimeout(() => {
         if (available() && !current && !recent) discover()
-      }, interval - elapsed % interval)
+      }, delays[nextDelay++])
     }
     if (localHome && origin) {
       retryTimer = setTimeout(() => {
@@ -88,9 +89,11 @@
   }
   function invalidate() {
     clearTimeout(retryTimer)
+    clearTimeout(networkTimer)
     clearTimeout(feedbackTimer)
-    holding = retrying = silent = false
-    failures = 0
+    clearTimeout(hideTimer)
+    holding = unconfirmed = silent = false
+    nextDelay = 0
     recent = null
     if (current) {
       const probe = current
@@ -111,6 +114,7 @@
     if (current && !fresh(current.start, local.timeoutMs)) invalidate()
     if (!current) {
       clearTimeout(retryTimer)
+      clearTimeout(networkTimer)
       recent = null
       button.dataset.state = 'checking'
       render()
@@ -132,8 +136,10 @@
       function cancel() {
         done(null)
         if (current === probe && !probe.waiting.size) {
-          probe.controller.abort()
-          finish(probe, null)
+          // Cancellation is not a failed identity check and starts no retry.
+          invalidate()
+          unconfirmed = true
+          render()
         }
       }
       probe.waiting.add(done)
@@ -145,26 +151,32 @@
     if (quiet !== true) feedback()
     else if (!current) silent = true
     if (current && fresh(current.start, local.timeoutMs)) return
+    nextDelay = 0
+    unconfirmed = false
     recent = null
     discover()
   }
   function resume() {
+    if (!available()) return invalidate()
+    // pageshow and visibilitychange can arrive together after a history restore.
+    if (current || unconfirmed || (recent && fresh(recent.time, lifetime))) return
     let quiet = false
     if (localHome) {
       try { quiet = fresh(Number(sessionStorage.getItem('lw5.home.ping.v1')), 30 * 60 * 1000) } catch {}
     }
     check(quiet)
   }
-  function reconnect() {
+  function networkChanged() {
     invalidate()
-    if (available()) check()
+    // A single transition may signal several connection property changes.
+    if (available()) networkTimer = setTimeout(resume, 350)
   }
 
   window.LW5LocalControl = Object.freeze({...local, discover})
   button.addEventListener('click', () => check())
   window.addEventListener('offline', invalidate)
-  window.addEventListener('online', reconnect)
-  navigator.connection?.addEventListener?.('change', reconnect)
+  window.addEventListener('online', resume)
+  navigator.connection?.addEventListener?.('change', networkChanged)
   window.addEventListener('pagehide', () => { away = true; invalidate() })
   window.addEventListener('pageshow', event => {
     if (!away && !event.persisted) return

@@ -65,14 +65,17 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
   background:#fffaf0;color:#28644d;border-radius:18px;box-shadow:0 2px 5px #28575b1c;pointer-events:auto
 }
 #connectionDirect::after,#cancelDirect::after{content:"";position:absolute;inset:-4px -3px -8px;border-radius:20px}
-#connectionText{font-variant-numeric:tabular-nums}
+/* Keep feedback inside the navigation column, clear of the date. */
+#connectionNote{width:100%}
+#connectionText{min-width:0;white-space:normal;text-align:right;line-height:1.25;text-wrap:balance;font-variant-numeric:tabular-nums}
+#connectionDirect{flex:none}
 .phone #cancelDirect{font:inherit;padding-inline:.85em}
 #connectionDirect .i{width:1em;height:1em;stroke-width:2.4}
 .evening #connectionNote{color:#743b37}
 .dusk #connectionNote{color:#fff3dc}
 @keyframes signal{to{opacity:.36}}
 @container (max-width:365px){
-  .scene header{padding-inline:10px}
+  .scene header{padding-inline:max(10px,var(--left)) 10px}
   #today{letter-spacing:0;font-size:10.8px}
   #updateBtn{padding:0 .62em}
 }
@@ -84,6 +87,14 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
 }
 @container (min-aspect-ratio: 6/5){
   .scene header{padding-top:calc(var(--inset) + 10px)}
+  #connectionNote{width:clamp(100%,calc(100cqw - var(--left) - 232px),230px);font-size:clamp(11px,3.1cqh,14px)}
+  /* Crop the foreground instead of the faces on shallow screens. The art
+     and pet hit areas move together. Keep the house label above the edge. */
+  .land{--crop:clamp(0px,calc(53cqw + 77px - 100cqh),29cqw);bottom:calc(-1 * var(--crop))}
+  .land .cottage{
+    top:auto;bottom:max(27%,calc(var(--crop) + max(28px,var(--base) + 17px)));
+    height:min(32%,max(44px,calc(100cqh - var(--base) - 172px)))
+  }
   .phone.card h1{width:min(39cqw,52cqh,234px)}
   #today{font-size:clamp(11px,3.45cqh,16px);letter-spacing:0}
   .top .sky-btn{height:clamp(32px,9.7cqh,44px);min-width:clamp(32px,9.7cqh,44px);font-size:clamp(11px,3.45cqh,15px)}
@@ -125,7 +136,7 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
   position:relative;display:grid;align-content:center;gap:var(--space);margin-top:clamp(-25px,-4vw,-11px);
   background:var(--paper);padding:calc(var(--space) + 5px) var(--gutter) max(var(--base),var(--space));
   border-radius:clamp(24px,8vw,46px) clamp(24px,8vw,46px) 0 0;
-  box-shadow:0 -2px 10px #67491812;transition:background-color .6s,color .5s
+  box-shadow:0 -2px 10px #67491812
 }
 .blanket:before{content:"";position:absolute;inset:7px 8px auto;height:34px;border:1.5px dashed var(--edge);border-bottom:none;border-radius:inherit;mask-image:linear-gradient(#000 28%,transparent);pointer-events:none}
 .quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center}
@@ -190,7 +201,7 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
   .phone #living .entry{font-size:10px}
   .phone #elevatorLaunch{height:38px}
 }
-@media (min-aspect-ratio: 5/2){
+@media (min-aspect-ratio: 5/2) and (min-width:1025px){
   body.felt-home .phone.card{--side:calc(100vw - 130vh)}
   .quick{grid-template-columns:repeat(5,minmax(0,1fr))}
   .phone #elevatorLaunch{grid-column:auto;flex-direction:column;width:auto;height:auto;background:none;gap:6px}
@@ -269,6 +280,21 @@ body.dusk .phone.card{--sky:#090f46;--zenith:#191344;--paper:#262b45;--tray:#373
 /* Keep the frieze above the feathered top edge of the panorama. */
 .scene header,.sky,.reply{z-index:2}
 .blanket{z-index:3}
+/* A browser toolbar changes the available height even when the phone
+   hasn't rotated. Keep the divider and the two action columns anchored. */
+@media(orientation:landscape) and (max-width:1024px) and (max-height:510px){
+  body.felt-home .phone.card{
+    --side:max(38%,calc(212px + var(--right)));min-height:min(240px,var(--h));
+  }
+  .blanket{--space:clamp(6px,calc(var(--h)*.031),16px);--symbol:clamp(31px,calc(var(--h)*.123),62px)}
+  .scene header{padding-left:max(10px,var(--left),4.4cqw)}
+}
+@media(orientation:landscape) and (max-height:285px) and (max-width:1024px){
+  .blanket{padding-block:max(5px,var(--inset)) max(6px,var(--base));gap:4px;--space:5px}
+  .phone .quick-btn,.phone #living .entry{gap:3px}
+  .phone #elevatorLaunch{height:32px}
+  #living{padding-top:5px}
+}
 @media(orientation:landscape) and (max-height:510px){
   .scene header{padding-right:26px}
   .top{gap:6px}
