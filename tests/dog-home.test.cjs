@@ -31,7 +31,7 @@ async function icon(p,mood){await p.waitForFunction(m=>{const e=document.querySe
 async function idle(p){await p.waitForFunction(()=>document.querySelector('#dogCalendarLaunch').getAttribute('aria-busy')==='false');}
 async function reads(p,n){await p.waitForFunction(n=>window.__reads.length===n,n);}
 
-test('without remembered access, home stays generic, never reads, and removes v83 summary',()=>scenario(async({p,calls})=>{await icon(p,null);await idle(p);assert.equal(calls.length,0);assert.equal(await p.evaluate(k=>sessionStorage.getItem(k),SLOT),null);assert.equal(await p.locator('main a[href*="dog-calendar"]').count(),0);assert.equal(await p.locator('.lights-demo-entry').count(),0);assert.equal(await p.locator('a[href*="dog-calendar"]').count(),1);},{remember:false}));
+test('without remembered access, home stays generic, never reads, and removes v83 summary',()=>scenario(async({p,calls})=>{await icon(p,null);await idle(p);assert.equal(calls.length,0);assert.equal(await p.evaluate(k=>sessionStorage.getItem(k),SLOT),null);assert.equal(await p.locator('main #living a[href*="dog-calendar"]').count(),1);assert.equal(await p.locator('.lights-demo-entry').count(),0);assert.equal(await p.locator('a[href*="dog-calendar"]').count(),1);},{remember:false}));
 test('new home verifies all four today states without entering the calendar and stores no records',async()=>{for(const mood of ['tired','good','best','grumpy'])await scenario(async({p,calls})=>{await icon(p,mood);await idle(p);assert.equal(calls.length,1);assert.deepEqual(await p.evaluate(()=>Object.keys(localStorage)),[REMEMBER]);assert.equal(await p.evaluate(k=>sessionStorage.getItem(k),SLOT),null);assert.equal(calls[0].headers()['referer'],undefined);},{initial:state(mood)});});
 test('manual today takes priority and the shared forecast matches the calendar',async()=>{for(const initial of [{...state('best'),anchor:'2026-11-20',starts:['2026-11-20']},{...state(null),anchor:'2026-11-20',starts:['2026-11-20']}])await scenario(async({p})=>{const mood=initial.moods['2026-11-21']||'tired';await icon(p,mood);await p.locator('#dogCalendarLaunch').click();await p.waitForLoadState('load');await p.locator('#calendar-app').waitFor({state:'visible'});assert((await p.locator('#selected-dog').getAttribute('src')).endsWith(mood+'.webp'));},{initial});});
 test('no data and demonstration forecast show generic with no waiting badge left behind',async()=>{for(const initial of [state(null),null])await scenario(async({p})=>{await idle(p);await icon(p,null);},{initial});});
@@ -44,4 +44,26 @@ test('background cancellation rejects a late response and foreground creates a f
 test('network failure and invalid credentials never show cached state or a stuck badge',async()=>{for(const failure of [500,401])await scenario(async({p})=>{await idle(p);await icon(p,null);assert.equal(await p.evaluate(k=>localStorage.getItem(k),REMEMBER),failure===401?null:KEY);},{failure});});
 test('request timeout returns to generic and retry on next focus succeeds',()=>scenario(async({p,release})=>{await p.waitForFunction(()=>document.querySelector('#dogCalendarLaunch').getAttribute('aria-busy')==='true');await p.clock.fastForward(15000);await idle(p);await icon(p,null);await release();await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await p.waitForFunction(()=>document.querySelector('#dogCalendarLaunch').getAttribute('aria-busy')==='true');await release();await icon(p,'good');},{hold:true}));
 test('unremembered unlock and active calendar lock both leave home generic',async()=>{await scenario(async({p,calls})=>{await p.locator('#dogCalendarLaunch').click();await p.waitForLoadState('load');await p.locator('#login-key').fill(KEY);await p.locator('#login-submit').click();await p.locator('#calendar-app').waitFor({state:'visible'});await p.locator('a[aria-label="返回 LW 和 5 首页"]').last().click();await p.waitForLoadState('load');await icon(p,null);assert.equal(calls.length,1);},{remember:false});await scenario(async({p,calls})=>{await icon(p,'good');await p.locator('#dogCalendarLaunch').click();await p.waitForLoadState('load');await p.locator('#calendar-app').waitFor({state:'visible'});await p.locator('#logout-btn').click();const n=calls.length;await p.locator('a[aria-label="返回 LW 和 5 首页"]').first().click();await p.waitForLoadState('load');await icon(p,null);assert.equal(calls.length,n);});});
-test('six sizes keep the unchanged dog/bulb/pill targets aligned; modal interactions stay intact',()=>scenario(async({p})=>{for(const v of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:844,height:390},{width:1440,height:900}]){await p.setViewportSize(v);const r=await p.evaluate(()=>['dogCalendarLaunch','lightsOnLaunch','supplementLaunch'].map(id=>document.getElementById(id).getBoundingClientRect().toJSON()));assert.equal(r[0].width,56);assert.equal(r[0].height,56);assert.equal(r[0].left,r[1].left);assert.equal(r[1].top-r[0].bottom,12);assert.equal(r[2].top-r[1].bottom,12);}await p.setViewportSize({width:390,height:844});await p.locator('#supplementLaunch').click();assert(await p.locator('#dogCalendarLaunch').isHidden());await p.locator('#supplementClose').click();assert(await p.locator('#dogCalendarLaunch').isVisible());await p.locator('#toolboxLaunch').click();await p.locator('#islandsOpen').click();assert(await p.locator('#dogCalendarLaunch').isHidden());},{hold:true}));
+test('six sizes keep the dog and pill in the daily row below the lighting control; modal interactions stay intact',()=>scenario(async({p})=>{for(const v of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:844,height:390},{width:1440,height:900}]){await p.setViewportSize(v);const r=await p.evaluate(()=>['dogCalendarLaunch','lightsOnLaunch','supplementLaunch'].map(id=>document.getElementById(id).getBoundingClientRect().toJSON()));
+ const [dog,bulb,pill]=r;
+ for(const button of r){
+  assert(button.width>=44&&button.height>=44,'large enough for touch');
+  assert(button.left>=0&&button.right<=v.width+1,'inside the horizontal viewport');
+ }
+ assert(Math.abs(dog.top-pill.top)<1&&Math.abs(dog.width-pill.width)<1&&Math.abs(dog.height-pill.height)<1,'daily items have equal geometry');
+ assert(dog.right<=pill.left+1&&bulb.bottom<=dog.top,'no overlapping targets');
+ }
+ await p.setViewportSize({width:390,height:844});
+ const dog=p.locator('#dogCalendarLaunch');
+ // Wait for style transitions (even a reduced-motion transition paints on the next frame).
+ await p.locator('#supplementLaunch').click();
+ await dog.waitFor({state:'hidden',timeout:6000});
+ assert(await dog.isHidden());
+ await p.locator('#supplementClose').click();
+ await dog.waitFor({state:'visible',timeout:6000});
+ assert(await dog.isVisible());
+ await p.locator('#toolboxLaunch').click();
+ await p.locator('#islandsOpen').click();
+ await dog.waitFor({state:'hidden',timeout:6000});
+ assert(await dog.isHidden());
+},{hold:true}));

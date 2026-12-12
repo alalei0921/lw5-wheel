@@ -1,0 +1,2328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#FFF6F0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Lw&5" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <title>Lw&5之家</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","SF Pro Display","Helvetica Neue",Arial,sans-serif;
+      color:#2d2d2d;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      position:relative;
+      overflow:hidden;
+    }
+    body::before{
+      content:"";
+      position:fixed;
+      inset:0;
+      background:
+        linear-gradient(180deg, rgba(255,245,250,.10), rgba(255,250,240,.16)),
+        url('./home-bg.jpg') center/cover no-repeat;
+      z-index:-2;
+      transform:scale(1.02);
+    }
+    body::after{
+      content:"";
+      position:fixed;
+      inset:0;
+      background: radial-gradient(circle at 20% 20%, rgba(255,255,255,.16), transparent 35%),
+                  radial-gradient(circle at 80% 80%, rgba(255,255,255,.10), transparent 40%);
+      z-index:-1;
+    }
+    .card{
+      width:min(430px,92%);
+      border-radius:22px;
+      background:rgba(255,255,255,.30);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border:1px solid rgba(255,255,255,.50);
+      box-shadow:0 14px 34px rgba(112,76,52,.12);
+      padding:16px 14px 12px;
+      text-align:center;
+      transform: translateY(-78px);
+      transition:transform .72s cubic-bezier(.22,.78,.22,1),filter .72s ease,opacity .52s ease;
+    }
+    h1{
+      margin:0;
+      font-size:30px;
+      letter-spacing:.5px;
+      color:#7c4a37;
+      text-shadow:0 2px 8px rgba(255,255,255,.55);
+    }
+    .sub{
+      margin:5px 0 12px;
+      color:#7b6f68;
+      font-size:12px;
+      font-weight:700;
+    }
+    .grid{
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:8px;
+    }
+    .tool-btn{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      text-decoration:none;
+      min-height:56px;
+      border-radius:16px;
+      padding:10px;
+      font-size:14.5px;
+      line-height:1.18;
+      font-weight:700;
+      text-align:left;
+      border:1px solid rgba(255,255,255,.58);
+      box-shadow:0 10px 18px rgba(130,99,76,.10);
+      transition:transform .14s ease, box-shadow .14s ease, filter .14s ease;
+      color:#5b4438;
+    }
+    .tool-btn span:first-child{min-width:0;overflow-wrap:anywhere}
+    .tool-btn:not(.wide){font-size:14px;gap:6px}
+    .tool-btn:not(.wide) span:first-child{white-space:nowrap}
+    .tool-btn:not(.wide) .emoji{font-size:20px}
+    .tool-btn.wide{
+      grid-column:1/-1;
+      min-height:50px;
+      padding:10px 12px;
+      font-size:15px;
+    }
+    .tool-btn:active{transform:translateY(1px) scale(.98)}
+    .tool-btn:hover{transform:translateY(-2px); box-shadow:0 14px 24px rgba(130,99,76,.2)}
+    .wheel{background:linear-gradient(135deg,rgba(255,230,243,.66),rgba(255,244,216,.58))}
+    .stock{background:linear-gradient(135deg,rgba(232,247,255,.66),rgba(234,255,234,.58))}
+    .emoji{font-size:22px;flex:0 0 auto}
+    .foot{margin-top:10px;font-size:12px;color:#7a6a61;font-weight:700;text-shadow:0 1px 6px rgba(255,255,255,.72)}
+
+    /* 工具面板（保持在同一页里，BGM 不断） */
+    .tool-overlay{
+      position: fixed;
+      inset: 0;
+      display: none;
+      z-index: 160;
+    }
+    .tool-overlay.show{ display:block; }
+    .tool-overlay .backdrop{
+      position:absolute;
+      inset:0;
+      background: rgba(0,0,0,.35);
+      backdrop-filter: blur(2px);
+    }
+    .tool-panel{
+      position:absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(920px, 96vw);
+      background: rgba(255,255,255,.85);
+      border: 1px solid rgba(255,255,255,.75);
+      border-radius: 22px;
+      box-shadow: 0 28px 70px rgba(0,0,0,.22);
+      overflow: hidden;
+    }
+    .tool-panel.full{
+      inset:0;
+      width:100%;
+      height:100%;
+      transform:none;
+      border:0;
+      border-radius:0;
+      background:#fff;
+      box-shadow:none;
+      display:flex;
+      flex-direction:column;
+    }
+    .full .tool-topbar{flex:none;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));}
+    .full .tool-iframe{display:block;flex:1;min-height:0;height:auto;padding-bottom:env(safe-area-inset-bottom,0px);}
+    .tool-panel.islands-fullscreen:not(.loading) .tool-topbar{display:none}
+    .tool-panel.islands-fullscreen.loading .tool-topbar{position:relative;z-index:1}
+    .tool-panel.islands-fullscreen .tool-iframe{padding:0;background:#f4f0e7}
+    .tool-panel.islands-fullscreen .tool-loading{inset:0;background:#f4f0e7}
+    .tool-panel.loading .tool-iframe{visibility:hidden}
+    .tool-loading{position:absolute;inset:65px 0 0;display:grid;align-content:center;justify-items:center;gap:16px;background:#fff;color:#374151;font-size:15px}
+    .tool-loading[hidden]{display:none}
+    .tool-loading::before{content:"";width:26px;height:26px;border:3px solid #dce7ec;border-top-color:#147aa0;border-radius:50%;animation:tool-spin .8s linear infinite}
+    .tool-loading.failed::before{display:none}
+    .tool-loading button{padding:10px 22px;border:1px solid #c6d7df;border-radius:8px;background:#f4f9fb;color:#17526a;font:inherit}
+    @keyframes tool-spin{to{transform:rotate(360deg)}}
+    body.tool-active .sun-press,body.tool-active .nebula-overlay{visibility:hidden;pointer-events:none;}
+    .tool-panel.sheet{
+      bottom: 10px;
+      height: min(78vh, 720px);
+    }
+    .tool-topbar{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding: 12px 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(255,255,255,.72));
+      border-bottom: 1px solid rgba(0,0,0,.06);
+    }
+    .tool-title{
+      font-weight: 900;
+      color:#7c4a37;
+      font-size: 14px;
+      letter-spacing: .2px;
+    }
+    .cute-close{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      border:1px solid rgba(255,255,255,.75);
+      background: rgba(255,255,255,.72);
+      box-shadow: 0 10px 18px rgba(0,0,0,.10);
+      font-weight: 900;
+      color:#111827;
+      cursor:pointer;
+      user-select:none;
+    }
+    .cute-close:active{ transform: scale(.98); }
+
+    .tool-iframe{
+      width: 100%;
+      height: calc(100% - 50px);
+      border: 0;
+      background: #fff;
+    }
+
+    .music-btn{
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 60;
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      border:1px solid rgba(255,255,255,.72);
+      background: rgba(255,255,255,.62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow:0 14px 28px rgba(112,76,52,.16);
+      font-weight:800;
+      color:#7c4a37;
+      cursor:pointer;
+      user-select:none;
+      transition:opacity .42s ease,transform .48s cubic-bezier(.2,.8,.2,1);
+    }
+    .music-btn:active{ transform: translateY(1px) scale(.98); }
+    .sun-press{
+      position:fixed;
+      left:calc(50vw - 13.2vh + 4px);
+      top:calc(4.25vh - 3px);
+      z-index:145;
+      width:clamp(54px,7.45vh,86px);
+      aspect-ratio:1;
+      padding:0;
+      overflow:visible;
+      isolation:isolate;
+      border-radius:50%;
+      border:0;
+      background:transparent;
+      box-shadow:none;
+      opacity:1;
+      cursor:pointer;
+      -webkit-tap-highlight-color:transparent;
+      transition:opacity .18s ease,transform .24s ease,filter .18s ease;
+    }
+    .sun-press::before{
+      content:"";
+      position:absolute;
+      inset:-24%;
+      z-index:1;
+      border-radius:50%;
+      background:
+        radial-gradient(circle at 17% 31%,rgba(255,250,209,1) 0 1.2px,rgba(255,194,57,.42) 1.8px,transparent 3px),
+        radial-gradient(circle at 29% 71%,rgba(255,211,77,.98) 0 1.1px,transparent 2.6px),
+        radial-gradient(circle at 43% 17%,rgba(255,249,201,.98) 0 1.4px,rgba(255,170,32,.34) 2px,transparent 3.2px),
+        radial-gradient(circle at 56% 82%,rgba(255,183,42,.96) 0 1.2px,transparent 2.8px),
+        radial-gradient(circle at 72% 25%,rgba(255,244,174,1) 0 1.5px,rgba(255,180,31,.38) 2.2px,transparent 3.4px),
+        radial-gradient(circle at 84% 58%,rgba(255,205,65,.98) 0 1.1px,transparent 2.7px),
+        radial-gradient(circle at 65% 67%,rgba(255,250,215,.94) 0 .9px,transparent 2.4px),
+        radial-gradient(circle at 23% 52%,rgba(255,171,24,.94) 0 1px,transparent 2.5px),
+        radial-gradient(circle at 48% 47%,rgba(255,248,192,.96) 0 1.1px,transparent 2.6px),
+        radial-gradient(circle at 78% 79%,rgba(255,230,125,.92) 0 .9px,transparent 2.3px),
+        radial-gradient(circle at 38% 88%,rgba(255,193,48,.90) 0 .8px,transparent 2.2px),
+        radial-gradient(circle at 91% 39%,rgba(255,248,203,.92) 0 .8px,transparent 2.1px);
+      -webkit-mask-image:radial-gradient(circle,#000 0 58%,rgba(0,0,0,.84) 70%,transparent 88%);
+      mask-image:radial-gradient(circle,#000 0 58%,rgba(0,0,0,.84) 70%,transparent 88%);
+      filter:drop-shadow(0 0 3px rgba(255,191,42,.96)) drop-shadow(0 0 7px rgba(255,219,101,.58));
+    }
+    .sun-press::after{
+      content:"";
+      position:absolute;
+      inset:-30%;
+      z-index:0;
+      border-radius:50%;
+      background:
+        radial-gradient(circle,rgba(255,252,220,.38) 0 9%,rgba(255,213,78,.23) 25%,rgba(255,166,22,.09) 45%,transparent 68%),
+        repeating-conic-gradient(from 12deg,rgba(255,235,154,.38) 0 1.2deg,transparent 2.4deg 17deg,rgba(255,177,38,.24) 18deg 19deg,transparent 20deg 34deg);
+      -webkit-mask-image:radial-gradient(circle,rgba(0,0,0,.96) 0 26%,rgba(0,0,0,.68) 50%,transparent 76%);
+      mask-image:radial-gradient(circle,rgba(0,0,0,.96) 0 26%,rgba(0,0,0,.68) 50%,transparent 76%);
+      filter:blur(.55px) drop-shadow(0 0 9px rgba(255,205,72,.50));
+    }
+    .sun-press:active{
+      opacity:.72;
+      filter:brightness(1.20);
+    }
+    body:not(.nebula-active) .nebula-overlay{visibility:hidden}
+    .nebula-overlay[aria-hidden=true] *, .nebula-overlay[aria-hidden=true]::before, .nebula-overlay[aria-hidden=true]::after{animation-play-state:paused}
+    .sun-press.working{
+      opacity:0;
+      transform:scale(.88);
+      pointer-events:none;
+    }
+    .sun-press:disabled{cursor:wait}
+    .sun-press.nebula-live::before,.sun-press.nebula-live::after{display:none}
+    body.nebula-active .card{
+      transform:translateY(-78px) scale(.975);
+      filter:brightness(.58) saturate(.72) blur(1.2px);
+      opacity:.74;
+    }
+    body.nebula-active .music-btn{
+      opacity:0;
+      pointer-events:none;
+      transform:translateY(-8px) scale(.96);
+    }
+    .home-toast{
+      position:fixed;
+      left:50%;
+      bottom:max(18px,env(safe-area-inset-bottom));
+      z-index:95;
+      width:min(410px,calc(100% - 30px));
+      padding:12px 14px;
+      border-radius:16px;
+      background:rgba(45,36,31,.88);
+      color:#fff;
+      box-shadow:0 16px 34px rgba(56,39,31,.22);
+      font-size:14px;
+      font-weight:850;
+      text-align:center;
+      opacity:0;
+      pointer-events:none;
+      transform:translateX(-50%) translateY(14px);
+      transition:opacity .18s ease, transform .18s ease;
+    }
+    .home-toast.show{
+      opacity:1;
+      transform:translateX(-50%) translateY(0);
+    }
+    .nebula-overlay{
+      --nebula-level:0;
+      --nebula-energy:0;
+      --sun-x:50vw;
+      --sun-y:8vh;
+      --sun-radius:34px;
+      --sun-size:68px;
+      --nebula-reveal-radius:34px;
+      --nebula-feather:24px;
+      --nebula-open-duration:.68s;
+      --nebula-close-duration:.56s;
+      --nebula-mini-x:0px;
+      --nebula-mini-y:0px;
+      --nebula-mini-scale:.24;
+      position:fixed;
+      inset:0;
+      z-index:140;
+      display:grid;
+      place-items:center;
+      overflow:hidden;
+      background:
+        radial-gradient(circle at 50% 47%, rgba(39,78,148,calc(.14 + var(--nebula-energy) * .04)), transparent 39%),
+        radial-gradient(circle at 50% 46%, rgba(255,240,160,calc(.015 + var(--nebula-energy) * .30)), transparent 31%),
+        radial-gradient(circle at 42% 58%, rgba(68,211,255,calc(.055 + var(--nebula-energy) * .15)), transparent 42%),
+        radial-gradient(circle at 62% 38%, rgba(189,113,255,calc(.050 + var(--nebula-energy) * .105)), transparent 46%),
+        rgba(1,3,11,.985);
+      opacity:1;
+      pointer-events:none;
+      clip-path:circle(calc(var(--nebula-reveal-radius) + var(--nebula-feather) + 2px) at var(--sun-x) var(--sun-y));
+      -webkit-clip-path:circle(calc(var(--nebula-reveal-radius) + var(--nebula-feather) + 2px) at var(--sun-x) var(--sun-y));
+      -webkit-mask-image:radial-gradient(circle at var(--sun-x) var(--sun-y),#000 0, #000 calc(var(--nebula-reveal-radius) - var(--nebula-feather)),rgba(0,0,0,.88) calc(var(--nebula-reveal-radius) - 8px),rgba(0,0,0,.42) calc(var(--nebula-reveal-radius) + 14px),transparent calc(var(--nebula-reveal-radius) + var(--nebula-feather)));
+      mask-image:radial-gradient(circle at var(--sun-x) var(--sun-y),#000 0, #000 calc(var(--nebula-reveal-radius) - var(--nebula-feather)),rgba(0,0,0,.88) calc(var(--nebula-reveal-radius) - 8px),rgba(0,0,0,.42) calc(var(--nebula-reveal-radius) + 14px),transparent calc(var(--nebula-reveal-radius) + var(--nebula-feather)));
+      -webkit-mask-repeat:no-repeat;
+      mask-repeat:no-repeat;
+      transition:opacity .18s ease;
+      touch-action:none;
+      user-select:none;
+      -webkit-user-select:none;
+      will-change:clip-path,-webkit-mask-image,mask-image;
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing){
+      opacity:0;
+    }
+    .nebula-overlay::before{
+      content:"";
+      position:absolute;
+      inset:-18%;
+      z-index:0;
+      background:
+        conic-gradient(from 0deg at 50% 50%, rgba(255,226,132,.08), rgba(66,210,255,.13), rgba(189,113,255,.11), rgba(255,150,99,.10), rgba(255,226,132,.08));
+      filter:blur(22px) brightness(calc(.62 + var(--nebula-energy) * 1.08)) saturate(calc(.75 + var(--nebula-energy) * .65));
+      opacity:calc(.28 + var(--nebula-energy) * .54);
+      animation:nebulaDrift 18s linear infinite;
+    }
+    .nebula-overlay::after{
+      content:"";
+      position:absolute;
+      inset:-12%;
+      z-index:0;
+      pointer-events:none;
+      background:
+        radial-gradient(circle at 50% 47%, rgba(255,255,235,calc(.02 + var(--nebula-energy) * .34)) 0, rgba(255,204,103,calc(.01 + var(--nebula-energy) * .20)) 16%, transparent 42%),
+        radial-gradient(circle at 50% 47%, transparent 19%, rgba(102,223,255,calc(.01 + var(--nebula-energy) * .15)) 37%, transparent 62%);
+      mix-blend-mode:screen;
+      opacity:calc(.15 + var(--nebula-energy) * .85);
+    }
+    .nebula-overlay.expanding,
+    .nebula-overlay.expanded{
+      pointer-events:auto;
+    }
+    .nebula-overlay.expanded{
+      clip-path:none;
+      -webkit-clip-path:none;
+      -webkit-mask-image:none;
+      mask-image:none;
+    }
+    .nebula-overlay.priming{
+      pointer-events:auto;
+    }
+    .nebula-overlay.collapsing{
+      pointer-events:auto;
+    }
+    .nebula-overlay.done{
+      --nebula-energy:1;
+    }
+    .nebula-overlay.interacting .nebula-core{
+      animation-duration:.78s;
+    }
+    .nebula-overlay.interacting .nebula-ring{
+      filter:brightness(calc(.85 + var(--nebula-energy) * .90)) saturate(1.3);
+    }
+    .nebula-overlay.interacting .nebula-fallback{
+      filter:saturate(calc(.92 + var(--nebula-energy) * .82)) brightness(calc(.52 + var(--nebula-energy) * 1.28));
+    }
+    .nebula-canvas{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      z-index:1;
+      filter:brightness(calc(.78 + var(--nebula-energy) * .40)) saturate(calc(.92 + var(--nebula-energy) * .42)) contrast(calc(.99 + var(--nebula-energy) * .07));
+      transition:filter .08s linear;
+    }
+    .nebula-stage{
+      position:relative;
+      z-index:0;
+      width:min(64vw,300px);
+      aspect-ratio:1;
+      display:grid;
+      place-items:center;
+      pointer-events:none;
+      transform:translate(var(--nebula-mini-x),var(--nebula-mini-y)) scale(var(--nebula-mini-scale));
+      transform-origin:center;
+      transition:transform var(--nebula-open-duration) cubic-bezier(.22,.62,.24,1),filter .40s ease;
+      will-change:transform;
+    }
+    .nebula-overlay.expanding .nebula-stage,
+    .nebula-overlay.expanded .nebula-stage{
+      transform:translate(0,0) scale(1);
+    }
+    .nebula-overlay.collapsing .nebula-stage{
+      transform:translate(var(--nebula-mini-x),var(--nebula-mini-y)) scale(var(--nebula-mini-scale));
+      transition-duration:var(--nebula-close-duration);
+      transition-timing-function:cubic-bezier(.50,0,.28,1);
+    }
+    .nebula-radiance{
+      position:absolute;
+      inset:-34%;
+      border-radius:50%;
+      background:repeating-conic-gradient(from 0deg, rgba(255,244,183,.30) 0 1deg, transparent 2deg 11deg, rgba(103,224,255,.20) 12deg 13deg, transparent 14deg 25deg);
+      filter:blur(5px);
+      mix-blend-mode:screen;
+      opacity:calc(.035 + var(--nebula-energy) * .30);
+      animation:nebulaRadiance 26s linear infinite;
+    }
+    .nebula-fallback{
+      width:78%;
+      aspect-ratio:1;
+      border-radius:50%;
+      position:absolute;
+      inset:11%;
+      overflow:hidden;
+      background:
+        radial-gradient(circle at 36% 32%, rgba(145,198,255,.60), rgba(49,91,150,.62) 18%, rgba(31,41,94,.72) 42%, rgba(35,19,70,.60) 62%, rgba(3,8,22,.06) 73%),
+        conic-gradient(from 90deg, rgba(36,116,169,.58), rgba(50,61,127,.62), rgba(91,50,139,.60), rgba(37,74,132,.55), rgba(36,116,169,.58));
+      opacity:calc(.60 + var(--nebula-energy) * .40);
+      filter:saturate(calc(.96 + var(--nebula-energy) * .68)) brightness(calc(.60 + var(--nebula-energy) * 1.22));
+      box-shadow:0 0 calc(18px + var(--nebula-energy) * 82px) rgba(113,218,255,calc(.22 + var(--nebula-energy) * .42)), 0 0 calc(32px + var(--nebula-energy) * 132px) rgba(246,193,86,calc(.02 + var(--nebula-energy) * .40)), inset 0 0 36px rgba(190,226,255,calc(.10 + var(--nebula-energy) * .23));
+      animation:nebulaPulse 2.8s ease-in-out infinite;
+    }
+    .nebula-fallback::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      border-radius:50%;
+      background:
+        radial-gradient(circle at 36% 32%, rgba(255,255,255,.96), rgba(126,236,255,.60) 18%, rgba(73,100,255,.34) 39%, rgba(255,190,94,.28) 62%, rgba(255,255,255,.03) 73%),
+        conic-gradient(from 90deg, rgba(71,207,255,.45), rgba(255,214,112,.50), rgba(177,107,255,.46), rgba(255,151,104,.34), rgba(71,207,255,.45));
+      mix-blend-mode:screen;
+      opacity:var(--nebula-energy);
+    }
+    .nebula-core{
+      width:26%;
+      aspect-ratio:1;
+      border-radius:50%;
+      position:absolute;
+      background:
+        radial-gradient(circle at 35% 32%, rgba(154,210,255,.88), rgba(58,98,166,.76) 34%, rgba(35,38,106,.70) 60%, rgba(20,25,73,.18) 78%, transparent 82%);
+      opacity:calc(.62 + var(--nebula-energy) * .38);
+      filter:brightness(calc(.78 + var(--nebula-energy) * 1.14)) saturate(calc(1 + var(--nebula-energy) * .40));
+      box-shadow:0 0 calc(8px + var(--nebula-energy) * 54px) rgba(114,190,255,calc(.20 + var(--nebula-energy) * .34)), 0 0 calc(22px + var(--nebula-energy) * 128px) rgba(255,190,89,calc(var(--nebula-energy) * .54));
+      animation:nebulaCore 1.8s ease-in-out infinite;
+    }
+    .nebula-core::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      border-radius:50%;
+      background:radial-gradient(circle at 35% 32%, #fff, #fff4ad 34%, rgba(255,168,74,.72) 58%, rgba(88,206,255,.18) 78%, transparent 82%);
+      mix-blend-mode:screen;
+      opacity:var(--nebula-energy);
+    }
+    .nebula-ring{
+      position:absolute;
+      width:92%;
+      aspect-ratio:1;
+      border-radius:50%;
+      border:1px solid rgba(182,238,255,.34);
+      box-shadow:0 0 28px rgba(91,219,255,.18);
+      opacity:calc(.30 + var(--nebula-energy) * .62);
+      filter:brightness(calc(.95 + var(--nebula-energy) * .65));
+      transform:rotateX(66deg) rotateZ(0deg);
+      animation:nebulaOrbit 5.4s linear infinite;
+    }
+    .nebula-ring.two{
+      width:72%;
+      border-color:rgba(255,221,132,.30);
+      animation-duration:4.2s;
+      animation-direction:reverse;
+      transform:rotateX(58deg) rotateZ(42deg);
+    }
+    .nebula-ring.three{
+      width:112%;
+      border-color:rgba(198,144,255,.26);
+      animation-duration:7.2s;
+      transform:rotateX(74deg) rotateZ(-36deg);
+    }
+    .nebula-burst{
+      position:absolute;
+      width:48%;
+      aspect-ratio:1;
+      border-radius:50%;
+      border:1px solid rgba(255,247,188,.0);
+      opacity:0;
+      transform:scale(.78);
+      box-shadow:0 0 0 rgba(255,245,178,0);
+    }
+    .nebula-burst.ignite{
+      animation:nebulaIgnite .82s cubic-bezier(.12,.64,.24,1) both;
+    }
+    .nebula-burst.extinguish{
+      animation:nebulaExtinguish .72s ease-out both;
+    }
+    .nebula-portal{
+      position:absolute;
+      left:var(--sun-x);
+      top:var(--sun-y);
+      z-index:2;
+      width:var(--sun-size);
+      aspect-ratio:1;
+      border-radius:50%;
+      opacity:0;
+      pointer-events:none;
+      transform:translate(-50%,-50%);
+      mix-blend-mode:screen;
+    }
+    .nebula-portal::before,
+    .nebula-portal::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      border-radius:50%;
+      opacity:0;
+    }
+    .nebula-portal::before{
+      border:2px solid rgba(207,244,255,.24);
+      box-shadow:0 0 24px rgba(111,222,255,.38),0 0 58px rgba(172,120,255,.22),inset 0 0 24px rgba(255,255,255,.18);
+      filter:blur(4px);
+    }
+    .nebula-portal::after{
+      background:radial-gradient(circle,rgba(255,255,255,.98) 0,rgba(143,226,255,.72) 18%,rgba(174,119,255,.30) 42%,transparent 70%);
+      filter:blur(2px);
+    }
+    .nebula-portal-rays{
+      position:absolute;
+      inset:-390%;
+      border-radius:50%;
+      opacity:0;
+      background:
+        radial-gradient(circle at 17% 34%,rgba(255,246,190,.80) 0 1px,transparent 2.8px),
+        radial-gradient(circle at 29% 78%,rgba(137,226,255,.72) 0 1.1px,transparent 3px),
+        radial-gradient(circle at 48% 12%,rgba(220,190,255,.70) 0 .9px,transparent 2.6px),
+        radial-gradient(circle at 67% 84%,rgba(255,218,132,.72) 0 1px,transparent 2.8px),
+        radial-gradient(circle at 82% 39%,rgba(151,232,255,.76) 0 1.1px,transparent 3px),
+        radial-gradient(circle at 74% 66%,rgba(255,246,194,.66) 0 .8px,transparent 2.5px),
+        repeating-conic-gradient(from 0deg,rgba(151,232,255,.22) 0 .7deg,transparent 1.2deg 8deg,rgba(255,221,139,.15) 8.8deg 9.4deg,transparent 10deg 19deg);
+      filter:blur(.8px) drop-shadow(0 0 4px rgba(151,225,255,.54));
+      transform:scale(.12) rotate(0deg);
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-portal{
+      opacity:.58;
+      animation:nebulaMiniAnchor 3.2s ease-in-out infinite;
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-portal::before{
+      opacity:.52;
+      animation:nebulaMiniRing 3.2s ease-in-out infinite;
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-portal::after{
+      opacity:.10;
+      animation:nebulaMiniGlow 3.2s ease-in-out infinite;
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-canvas{
+      filter:brightness(.92) saturate(1.38) contrast(1.16);
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-fallback{
+      filter:saturate(1.42) brightness(.84);
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-fallback::after{
+      opacity:calc(.12 + var(--nebula-energy) * .24);
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-core{
+      opacity:.78;
+      filter:brightness(.88) saturate(1.38);
+    }
+    .nebula-overlay:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-core::after{
+      opacity:calc(.08 + var(--nebula-energy) * .20);
+    }
+    .nebula-overlay.priming .nebula-portal{
+      animation:nebulaPrimeAnchor .24s ease-out both;
+    }
+    .nebula-overlay.priming .nebula-portal::before{
+      animation:nebulaPrimeRing .24s ease-out both;
+    }
+    .nebula-overlay.priming .nebula-portal::after{
+      animation:nebulaPrimeGlow .24s ease-out both;
+    }
+    .nebula-overlay.expanding .nebula-portal{
+      animation:nebulaPortalAnchor var(--nebula-open-duration) ease-out both;
+    }
+    .nebula-overlay.expanding .nebula-portal::before{
+      animation:nebulaPortalRing var(--nebula-open-duration) cubic-bezier(.12,.64,.20,1) both;
+    }
+    .nebula-overlay.expanding .nebula-portal::after{
+      animation:nebulaPortalFlash .50s ease-out both;
+    }
+    .nebula-overlay.expanding .nebula-portal-rays{
+      animation:nebulaPortalRays var(--nebula-open-duration) cubic-bezier(.16,.74,.22,1) both;
+    }
+    .nebula-overlay.collapsing .nebula-portal{
+      animation:nebulaPortalCollapse var(--nebula-close-duration) ease-in both;
+    }
+    .nebula-overlay.collapsing .nebula-portal::before{
+      animation:nebulaPortalRingClose var(--nebula-close-duration) cubic-bezier(.50,0,.28,1) both;
+    }
+    .nebula-back{
+      position:absolute;
+      left:max(18px,env(safe-area-inset-left));
+      top:max(18px,env(safe-area-inset-top));
+      z-index:3;
+      min-height:44px;
+      padding:0 16px;
+      border:1px solid rgba(255,255,255,.24);
+      border-radius:999px;
+      background:rgba(255,255,255,.14);
+      color:rgba(255,255,255,.94);
+      backdrop-filter:blur(16px);
+      -webkit-backdrop-filter:blur(16px);
+      box-shadow:0 16px 36px rgba(0,0,0,.24);
+      font-size:15px;
+      font-weight:900;
+      touch-action:manipulation;
+      opacity:0;
+      visibility:hidden;
+      pointer-events:none;
+      transform:translateY(-12px) scale(.94);
+      transition:opacity .30s ease,transform .36s cubic-bezier(.2,.8,.2,1),visibility 0s linear .36s;
+    }
+    .nebula-status-wrap{
+      position:absolute;
+      left:50%;
+      bottom:max(34px,env(safe-area-inset-bottom));
+      z-index:2;
+      transform:translateX(-50%);
+      width:min(390px,calc(100% - 34px));
+      display:grid;
+      gap:8px;
+      opacity:0;
+      visibility:hidden;
+      pointer-events:none;
+      transform:translateX(-50%) translateY(18px);
+      transition:opacity .34s ease,transform .40s cubic-bezier(.2,.8,.2,1),visibility 0s linear .40s;
+    }
+    .nebula-overlay.control-ready .nebula-back{
+      opacity:1;
+      visibility:visible;
+      pointer-events:auto;
+      transform:translateY(0) scale(1);
+      transition-delay:.05s;
+    }
+    .nebula-overlay.control-ready .nebula-status-wrap{
+      opacity:1;
+      visibility:visible;
+      pointer-events:auto;
+      transform:translateX(-50%) translateY(0);
+      transition-delay:.10s;
+    }
+    .nebula-status,
+    .nebula-hint{
+      padding:12px 16px;
+      border:1px solid rgba(255,255,255,.22);
+      border-radius:999px;
+      color:rgba(255,255,255,.92);
+      background:rgba(255,255,255,.10);
+      backdrop-filter:blur(14px);
+      -webkit-backdrop-filter:blur(14px);
+      text-align:center;
+      font-size:14px;
+      font-weight:850;
+      box-shadow:0 16px 36px rgba(0,0,0,.22);
+    }
+    .nebula-hint{
+      padding:10px 14px;
+      width:100%;
+      display:block;
+      border:1px solid rgba(255,255,255,.22);
+      font-size:12px;
+      font-weight:750;
+      font-family:inherit;
+      line-height:1.35;
+      text-decoration:none;
+      color:rgba(255,255,255,.78);
+      background:rgba(3,6,18,.18);
+      appearance:none;
+      -webkit-appearance:none;
+      cursor:default;
+      transition:background .18s ease,border-color .18s ease,color .18s ease,transform .12s ease;
+    }
+    .nebula-hint.connecting{
+      color:rgba(225,239,255,.88);
+      border-color:rgba(159,207,255,.30);
+      background:rgba(53,104,165,.18);
+    }
+    .nebula-hint.connected{
+      color:rgba(219,255,228,.96);
+      border-color:rgba(127,231,157,.34);
+      background:rgba(45,137,73,.22);
+    }
+    .nebula-hint.retry{
+      color:rgba(255,241,194,.96);
+      border-color:rgba(255,215,113,.42);
+      background:rgba(155,105,28,.25);
+      cursor:pointer;
+    }
+    .nebula-hint.retry:active{
+      transform:scale(.985);
+      background:rgba(178,124,34,.34);
+    }
+    .nebula-hint[aria-disabled="true"]{
+      opacity:1;
+    }
+    .nebula-status-wrap .local-connection-help{
+      color:rgba(255,255,255,.88);
+      background:rgba(15,20,30,.9);
+      border:1px solid rgba(255,255,255,.2);
+      border-radius:16px;
+      padding:10px 12px;
+      max-height:34vh;
+      overflow:auto;
+    }
+    .nebula-overlay.webgl-ready{background:#030609}
+    .nebula-overlay.webgl-ready::before,.nebula-overlay.webgl-ready::after{display:none}
+    .webgl-ready .nebula-canvas{filter:none}
+    .webgl-ready .nebula-stage > :not(.nebula-burst){visibility:hidden;animation:none}
+    .nebula-overlay.webgl-ready:not(.priming):not(.expanding):not(.expanded):not(.collapsing){
+      opacity:1;
+      background:radial-gradient(circle calc(var(--sun-size) * .84) at var(--sun-x) var(--sun-y),rgba(4,9,15,.90) 0%,rgba(5,11,16,.74) 34%,rgba(12,21,25,.24) 62%,transparent 86%);
+    }
+    .nebula-overlay.webgl-ready:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-canvas{filter:none}
+    .nebula-overlay.webgl-ready:not(.priming):not(.expanding):not(.expanded):not(.collapsing) .nebula-portal{display:none}
+    @keyframes nebulaDrift{
+      to{transform:rotate(360deg)}
+    }
+    @keyframes nebulaRadiance{
+      to{transform:rotate(-360deg)}
+    }
+    @keyframes nebulaPulse{
+      0%,100%{transform:scale(.99) rotate(0deg)}
+      50%{transform:scale(1.015) rotate(10deg)}
+    }
+    @keyframes nebulaCore{
+      0%,100%{transform:scale(.97)}
+      50%{transform:scale(1.035)}
+    }
+    @keyframes nebulaOrbit{
+      to{rotate:360deg}
+    }
+    @keyframes nebulaIgnite{
+      0%{opacity:1;transform:scale(.46);border-color:rgba(255,255,232,.98);box-shadow:0 0 32px rgba(255,246,178,.92),inset 0 0 30px rgba(255,255,255,.76)}
+      100%{opacity:0;transform:scale(3.05);border-color:rgba(123,226,255,.04);box-shadow:0 0 104px rgba(255,206,108,.10),inset 0 0 8px rgba(255,255,255,0)}
+    }
+    @keyframes nebulaExtinguish{
+      0%{opacity:.70;transform:scale(2.35);border-color:rgba(121,216,255,.64);box-shadow:0 0 78px rgba(103,194,255,.34)}
+      100%{opacity:0;transform:scale(.48);border-color:rgba(106,157,255,0);box-shadow:0 0 8px rgba(74,125,255,0)}
+    }
+    @keyframes nebulaPortalAnchor{
+      0%{opacity:0;filter:brightness(.8)}
+      10%{opacity:1;filter:brightness(1.7)}
+      62%{opacity:.82;filter:brightness(1.25)}
+      100%{opacity:0;filter:brightness(1)}
+    }
+    @keyframes nebulaMiniAnchor{
+      0%,100%{filter:brightness(.88);opacity:.42}
+      50%{filter:brightness(1.20);opacity:.68}
+    }
+    @keyframes nebulaMiniRing{
+      0%,100%{opacity:.34;transform:scale(.94)}
+      50%{opacity:.72;transform:scale(1.08)}
+    }
+    @keyframes nebulaMiniGlow{
+      0%,100%{opacity:.05;transform:scale(.84)}
+      50%{opacity:.16;transform:scale(1.14)}
+    }
+    @keyframes nebulaPrimeAnchor{
+      0%{opacity:.60;filter:brightness(1.18)}
+      45%{opacity:1;filter:brightness(1.70)}
+      100%{opacity:.34;filter:brightness(.72)}
+    }
+    @keyframes nebulaPrimeRing{
+      0%{opacity:.55;transform:scale(1)}
+      55%{opacity:1;transform:scale(1.22)}
+      100%{opacity:.20;transform:scale(.74)}
+    }
+    @keyframes nebulaPrimeGlow{
+      0%{opacity:.12;transform:scale(1)}
+      55%{opacity:.78;transform:scale(1.26)}
+      100%{opacity:.06;transform:scale(.54)}
+    }
+    @keyframes nebulaPortalRing{
+      0%{opacity:0;transform:scale(.62)}
+      14%{opacity:.62;transform:scale(1.05)}
+      100%{opacity:0;transform:scale(17)}
+    }
+    @keyframes nebulaPortalFlash{
+      0%{opacity:0;transform:scale(.42)}
+      18%{opacity:1;transform:scale(1.05)}
+      58%{opacity:.40;transform:scale(3.2)}
+      100%{opacity:0;transform:scale(6.8)}
+    }
+    @keyframes nebulaPortalRays{
+      0%{opacity:0;transform:scale(.10) rotate(0deg)}
+      22%{opacity:.62}
+      100%{opacity:0;transform:scale(1.35) rotate(42deg)}
+    }
+    @keyframes nebulaPortalCollapse{
+      0%{opacity:0;filter:brightness(1)}
+      70%{opacity:.56;filter:brightness(1.18)}
+      100%{opacity:0;filter:brightness(.82)}
+    }
+    @keyframes nebulaPortalRingClose{
+      0%{opacity:0;transform:scale(14)}
+      70%{opacity:.38}
+      100%{opacity:0;transform:scale(.72)}
+    }
+
+    @media (max-width:420px){
+      h1{font-size:28px}
+      .tool-btn{font-size:14.5px;padding:10px}
+      .tool-btn.wide{font-size:15px;padding:10px 12px}
+    }
+    @media(max-height:680px){
+      body.home-page{overflow-y:auto;align-items:flex-start;padding:112px 16px max(24px,env(safe-area-inset-bottom));}
+      body.home-page .card{transform:none;width:min(430px,100%);margin:0 auto}
+      body.home-page.nebula-active{overflow:hidden}
+    }
+
+    /* The 3D wheel gets the entire app viewport, including on installed PWAs. */
+    .tool-panel.wheel-fullscreen{inset:0;width:100%;height:100%;transform:none;border:0;border-radius:0;background:#070e24;display:flex;flex-direction:column;}
+    .wheel-fullscreen .tool-topbar{flex:none;padding:calc(6px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px));background:#090f25;border-bottom:1px solid #b7e5fa20;}
+    .wheel-fullscreen .tool-title{color:#c8e9ec;font-size:14px;font-weight:600;}
+    .wheel-fullscreen .cute-close{padding:6px 12px;background:#142339;color:#d4eaf0;border-color:#739ca433;box-shadow:none;}
+    .wheel-fullscreen .tool-iframe{display:block;flex:1;min-height:0;height:auto;background:#070e24;padding-bottom:env(safe-area-inset-bottom,0px);}
+    /* Keep the three right shortcuts clear of the card on short phones. */
+    @media(max-width:480px) and (max-height:740px){
+      body.home-page{padding-bottom:calc(240px + env(safe-area-inset-bottom))}
+      #drawdownOpen,#toolboxLaunch,#dogCalendarLaunch,#lightsOnLaunch,#supplementLaunch{position:absolute}
+    }
+    #toolboxLaunch{left:max(20px,env(safe-area-inset-left));right:auto;bottom:max(24px,env(safe-area-inset-bottom));z-index:20;background:linear-gradient(145deg,#fff3dc,#ffdcd7);border-color:#fff9}
+    .toolbox-dialog{position:fixed;inset:0;margin:auto;width:min(356px,calc(100% - 36px));max-height:calc(100% - 28px);padding:20px;border:1px solid #fff9;border-radius:30px;color:#573829;background:linear-gradient(155deg,#fffcf8,#fff0e8);box-shadow:0 24px 80px #38253e5e;overflow:auto;overscroll-behavior:contain}
+    .toolbox-dialog::backdrop{background:#31203365;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+    .toolbox-dialog[open]::backdrop{animation:toolbox-fade .24s ease both}
+    @keyframes toolbox-fade{from{opacity:0}to{opacity:1}}
+    .toolbox-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:15px}
+    .toolbox-head h2{margin:0;font-size:23px;letter-spacing:.03em}
+    .toolbox-head p{margin:4px 0 0;color:#765b52;font-size:12px}
+    #toolboxClose{width:44px;height:44px;flex:0 0 44px;border:1px solid #eacfc0;border-radius:15px;background:#fff9;color:#68483d;font:26px/1 system-ui;cursor:pointer}
+    .toolbox-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .toolbox-item{display:grid;place-items:center;align-content:center;gap:8px;min-height:94px;border-radius:21px;border:1px solid #fff9;box-shadow:0 6px 12px #75484914;text-decoration:none;color:#553932;font:inherit;font-size:14px;text-align:center;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease;padding:8px 4px}
+    .toolbox-item span{font-size:29px;line-height:1.15}
+    .toolbox-item.peach{background:linear-gradient(145deg,#ffe7cf,#ffefe1)}
+    .toolbox-item.mint{background:linear-gradient(145deg,#e9f1d8,#eff6ed)}
+    .toolbox-item.rose{background:linear-gradient(145deg,#ffe2ea,#f9ecf1)}
+    .toolbox-item.aqua{background:linear-gradient(145deg,#def2f0,#f3f4de)}
+    .toolbox-item:active{transform:scale(.96)}
+    @media(hover:hover){.toolbox-item:hover{transform:translateY(-2px);box-shadow:0 9px 16px #75484924}}
+    .toolbox-dialog :focus-visible{outline:3px solid #99523f;outline-offset:2px}
+    @media(prefers-reduced-motion:reduce){.nebula-overlay,.nebula-overlay *, .nebula-overlay *::before, .nebula-overlay *::after,.card,.sun-press{animation:none!important;transition:none!important}.toolbox-dialog[open]::backdrop{animation:none}.toolbox-item{transition:none}}
+    #dogCalendarLaunch{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 136px);text-decoration:none}
+    #dogCalendarLaunch img{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid #fffaf4;box-sizing:border-box}
+    #dogCalendarLaunch .dog-refresh-badge{position:absolute;right:-2px;top:-3px;min-width:20px;height:20px;padding:0 3px;border-radius:10px;background:#fffaf4;color:#79563f;border:1px solid #ead7c7;box-shadow:0 2px 5px #61442e22;font-size:16px;line-height:12px;pointer-events:none;box-sizing:border-box}
+    #dogCalendarLaunch [hidden]{display:none!important}
+    body:has(dialog[open]) #dogCalendarLaunch{visibility:hidden}
+  </style>
+  <link rel="stylesheet" href="./shared/app-ui-v1.css" />
+  <script defer src="./shared/app-ui-v1.js"></script>
+  <link rel="stylesheet" href="./shared/supplements-v1.css" />
+  <script defer src="./shared/supplements-store-v1.js"></script>
+  <script defer src="./shared/supplements-v1.js"></script>
+  <script defer src="./shared/dog-calendar-core-v3.js?v=87"></script>
+  <script defer src="./shared/dog-status-v1.js?v=84"></script>
+  <link rel="stylesheet" href="./shared/lights-on-v1.css?ui=78" />
+  <link rel="stylesheet" href="./shared/lights-on-universe.css" />
+  <script defer src="./shared/lights-on-v1.js?ui=97"></script>
+  <link rel="stylesheet" href="./shared/elevator-v1.css" />
+  <script defer src="./shared/elevator-config-v1.js"></script>
+  <script defer src="./shared/elevator-v1.js"></script>
+  <script defer src="./shared/particle-light-v1.js"></script>
+  <script defer src="./shared/scene-depth-v1.js"></script>
+  <script defer src="./shared/elevator-ascent-v1.js"></script>
+</head>
+<body class="home-page">
+  <script>try { localStorage.setItem('lw5.home.layout.v1', 'classic') } catch {}</script>
+  <a id="returnToFelt" href="./?home=felt" style="position:fixed;left:max(12px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));border:1px solid white;border-radius:24px;background:#fff9e9ee;color:#6e462d;box-shadow:0 3px 7px #603c1518;font:600 14px/42px system-ui;text-decoration:none;padding:0 15px;z-index:22">新版首页</a>
+  <style>body:is(.tool-active,.nebula-active,:has(dialog[open])) #returnToFelt{visibility:hidden}</style>
+  <button class="elevator-launch" id="elevatorLaunch" type="button" aria-label="口袋里的电梯机关，叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog" title="叫电梯到 11 楼">
+    <span class="elevator-pocket-badge" aria-hidden="true">
+      <svg viewBox="0 0 96 64" focusable="false"><path d="M40 22C28 8 12 7 10 18L9 44C12 56 30 51 41 38M56 22C68 8 84 7 86 18L87 44C84 56 66 51 55 38" fill="#ffd69b" stroke="#b76643" stroke-width="4" stroke-linejoin="round"/><path d="M35 24L18 18M35 38L18 44M61 24L78 18M61 38L78 44" fill="none" stroke="#edac72" stroke-width="3" stroke-linecap="round"/><rect x="35" y="14" width="26" height="35" rx="9" fill="#fff0cc" stroke="#ad6447" stroke-width="3"/><path d="M41 38V27H55V38M48 27V39M41 22l3-3 3 3M50 19l3 3 3-3" fill="none" stroke="#b37450" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+  </button>
+  <dialog class="elevator-dialog" id="elevatorDialog" aria-labelledby="elevatorTitle" aria-describedby="elevatorDetail">
+    <div class="elevator-sheet" data-state="idle">
+      <div class="elevator-top"><span class="elevator-eyebrow">LW&amp;5 · 回家的节奏</span><button class="elevator-close" id="elevatorClose" type="button" aria-label="关闭电梯窗口">×</button></div>
+      <div class="elevator-simulation" id="elevatorSimulation" hidden>模拟演示 · 不会呼叫真实电梯</div>
+      <div class="elevator-art" aria-hidden="true">
+        <div class="elevator-ascent-fallback"><span>↑</span></div>
+        <canvas class="elevator-ascent" id="elevatorAscent"></canvas>
+        <div class="elevator-art-caption"><span>ASCEND / LW&amp;5</span><span id="elevatorPhase">蓄光</span></div>
+        <div class="elevator-result-mark" id="elevatorMark"></div>
+      </div>
+      <div class="elevator-copy" role="status" aria-live="polite" aria-atomic="true"><h2 id="elevatorTitle">准备呼叫</h2><p id="elevatorDetail">正在确认呼梯服务。</p></div>
+      <div class="elevator-track" aria-hidden="true"><span></span></div>
+      <p class="elevator-connection" id="elevatorConnection" hidden></p>
+      <p class="elevator-receipt" id="elevatorReceipt" hidden></p>
+      <button class="elevator-action elevator-preview-control" id="elevatorPreviewToggle" type="button" hidden>暂停预览</button>
+      <button class="elevator-action" id="elevatorAction" type="button" hidden>查询结果</button>
+      <label class="elevator-motion"><input id="elevatorReduceMotion" type="checkbox" />减少动态效果</label>
+      <p class="elevator-footnote" id="elevatorFootnote">收到真实回执后才会确认受理</p>
+    </div>
+  </dialog>
+  <a class="supplement-launch" id="drawdownOpen" href="https://drawdown-observatory.alalei.chatgpt.site" target="_top" rel="noreferrer" referrerpolicy="no-referrer" aria-label="交易观察台" title="交易观察台" style="left:max(20px,env(safe-area-inset-left));right:auto;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 68px);z-index:20;text-decoration:none"><span aria-hidden="true">📈</span></a>
+  <button class="supplement-launch" id="toolboxLaunch" type="button" aria-label="打开工具箱" aria-haspopup="dialog" aria-controls="toolboxDialog" aria-expanded="false" title="工具箱">
+    <svg viewBox="0 0 40 40" width="36" height="36" fill="none" aria-hidden="true"><path d="M14 13V10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" stroke="#8a5145" stroke-width="2.6"/><rect x="5" y="13" width="30" height="22" rx="7" fill="#cf7d67"/><path d="M5 21a7 7 0 0 1 7-8h16a7 7 0 0 1 7 7v4H5z" fill="#edaa87"/><path d="M5 24h30" stroke="#9c5b51" stroke-opacity=".48"/><rect x="16.5" y="21" width="7" height="7.5" rx="2.5" fill="#fff2db"/><path d="M31 5v6m-3-3h6" stroke="#9b5d48" stroke-linecap="round" stroke-width="1.8"/></svg>
+  </button>
+  <dialog id="toolboxDialog" class="toolbox-dialog" aria-labelledby="toolboxTitle">
+    <div class="toolbox-head"><div><h2 id="toolboxTitle">工具箱</h2><p>四个熟悉的小工具</p></div><button id="toolboxClose" type="button" aria-label="关闭工具箱" autofocus>×</button></div>
+    <div class="toolbox-grid">
+      <button class="toolbox-item peach" type="button" data-tool="wheel"><span aria-hidden="true">🍜</span><b>美食转盘</b></button>
+      <button class="toolbox-item mint" type="button" data-tool="stock"><span aria-hidden="true">📦</span><b>仓储管理</b></button>
+      <button class="toolbox-item rose" type="button" data-tool="conflict"><span aria-hidden="true">💕</span><b>分歧终端机</b></button>
+      <a class="toolbox-item aqua" id="islandsOpen" data-tool="islands" href="./islands/"><span aria-hidden="true">🏝️</span><b>海岛手记</b></a>
+    </div>
+  </dialog>
+  <button class="supplement-launch" id="supplementLaunch" type="button" aria-label="打开每日补剂打卡" aria-haspopup="dialog" aria-controls="supplementDialog" title="每日补剂打卡"><span aria-hidden="true">💊</span></button>
+  <a class="supplement-launch" id="dogCalendarLaunch" href="./dog-calendar/?v=87" aria-label="打开狗狗日历" title="狗狗日历"><span aria-hidden="true">🐶</span><img alt="" aria-hidden="true" hidden><span class="dog-refresh-badge" aria-hidden="true" hidden>…</span></a>
+  <button class="lights-on-launch" id="lightsOnLaunch" type="button" aria-label="一键开灯" aria-haspopup="dialog" aria-controls="lightsOnDialog" title="一键开灯"><span aria-hidden="true">💡</span></button>
+  <dialog class="lights-on-dialog" id="lightsOnDialog" aria-labelledby="lightsOnTitle" aria-describedby="lightsOnDetail">
+    <div class="lights-on-top">
+      <span>LW5</span>
+      <a class="lights-on-preview-link" id="lightsOnPreview" href="./smart-home/lights-demo.html">动画预览</a>
+      <button class="lights-on-close" id="lightsOnClose" type="button" aria-label="关闭开灯窗口" autofocus>×</button>
+    </div>
+    <div class="lights-on-scene">
+      <div class="lights-universe" id="lightsOnUniverse" aria-hidden="true"></div>
+      <div class="lights-on-copy" role="status" aria-live="polite" aria-atomic="true"><h2 id="lightsOnTitle">连接中</h2><p id="lightsOnDetail">正在连接中控</p></div>
+      <div class="lights-on-progress" id="lightsOnProgress" role="progressbar" aria-label="正在连接中控"><span></span></div>
+      <div class="lights-on-help" id="lightsOnHelp" hidden><div id="lightsOnLinks"></div></div>
+    </div>
+  </dialog>
+  <dialog class="supplement-dialog" id="supplementDialog" aria-labelledby="supplementTitle" aria-describedby="supplementPrivacy">
+    <div class="supplement-top"><span class="supplement-eyebrow">LW&amp;5 · 每日小照顾</span><button class="supplement-close" id="supplementClose" type="button" aria-label="关闭补剂面板">×</button></div>
+    <div class="supplement-scroll" id="supplementScroll">
+      <div class="supplement-heading"><span class="supplement-mascot" aria-hidden="true">💊</span><div><h2 id="supplementTitle">今天照顾好自己</h2><p class="supplement-date" id="supplementDate"></p></div></div>
+      <p class="supplement-notice" id="supplementNotice" role="status" aria-live="polite" hidden></p>
+      <button class="supplement-soft-button" id="supplementRetry" type="button" hidden>重试本机存储</button>
+      <div id="supplementView">
+        <p class="supplement-intro">吃过了，就把小开关拨到右边 ♡<br>按自己的安排记录，不用每天全部打开。</p>
+        <div id="supplementRows"></div>
+        <div class="supplement-actions"><span class="supplement-progress" id="supplementProgress" role="status" aria-live="polite"></span><button class="supplement-soft-button" id="supplementEdit" type="button" disabled>✎ 编辑</button></div>
+      </div>
+      <form id="supplementForm" hidden>
+        <p class="supplement-intro">写下自己的名称、用量和提醒。</p>
+        <div id="supplementFields"></div>
+        <button class="supplement-import" id="supplementImport" type="button">导入本机清单</button>
+        <input id="supplementFile" type="file" accept="application/json,.json" hidden>
+        <div class="supplement-form-actions"><button class="supplement-soft-button" id="supplementCancel" type="button">取消</button><button class="supplement-soft-button supplement-primary" type="submit">保存 ♡</button></div>
+      </form>
+    </div>
+    <div class="supplement-footer" id="supplementPrivacy">北京时间零点重置 · 仅保存在当前浏览器<br>不与其他设备同步；清除网站数据会移除记录。</div>
+  </dialog>
+  <button class="sun-press" id="sunPress" type="button" aria-label="按下太阳，旋转星云控制灯光"></button>
+  <button class="music-btn" id="musicBtn" aria-label="背景音乐">🎵 音乐：开</button>
+  <button class="music-btn" id="updateBtn" aria-label="一键更新" style="right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 52px);">🧁 一键更新</button>
+  <div class="home-toast" id="homeToast"></div>
+  <div class="nebula-overlay" id="nebulaOverlay" aria-hidden="true">
+    <canvas class="nebula-canvas" id="nebulaCanvas"></canvas>
+    <div class="nebula-portal" aria-hidden="true">
+      <div class="nebula-portal-rays"></div>
+    </div>
+    <button class="nebula-back" id="nebulaBack" type="button">返回主页</button>
+    <div class="nebula-stage" aria-hidden="true">
+      <div class="nebula-radiance"></div>
+      <div class="nebula-fallback"></div>
+      <div class="nebula-core"></div>
+      <div class="nebula-ring"></div>
+      <div class="nebula-ring two"></div>
+      <div class="nebula-ring three"></div>
+      <div class="nebula-burst"></div>
+    </div>
+    <div class="nebula-status-wrap">
+      <div class="nebula-status" id="nebulaStatus">灯光预览 · 向右旋转</div>
+      <a class="nebula-hint retry" id="nebulaHint" href="http://192.168.1.136:8788/sun-mode?from=home&ui=7of9-v59" target="_top" role="button" aria-live="polite">未连接，点击重试</a>
+    </div>
+  </div>
+  <audio id="homeBgm" preload="metadata" loop playsinline webkit-playsinline>
+    <source src="./bgm.m4a" type="audio/mp4">
+    <source src="./bgm.mp3" type="audio/mpeg">
+  </audio>
+
+  <main class="card">
+    <h1>Lw&5之家</h1>
+    <p class="sub">你们的小工具主站，慢慢长成一个可爱工具箱 ✨</p>
+
+    <section class="grid">
+      <button class="tool-btn wide" type="button" data-tool="travel" aria-label="打开旅行备忘录" style="background:linear-gradient(135deg,rgba(253,242,255,.66),rgba(224,242,254,.58))">
+        <span>去玩咯</span><span class="emoji" aria-hidden="true">🏝️</span>
+      </button>
+      <a class="tool-btn wide" href="./smart-home/hyperion.html" aria-label="打开高天之光 许珀里翁" style="background:linear-gradient(135deg,rgba(255,247,204,.62),rgba(220,252,231,.52))">
+        <span>高天之光 许珀里翁</span><span class="emoji">💡✨</span>
+      </a>
+      <a class="tool-btn wide" href="./smart-home/aurora.html" aria-label="打开黎明女神 欧若拉" style="background:linear-gradient(135deg,rgba(255,241,214,.62),rgba(223,247,255,.52))">
+        <span>黎明女神 欧若拉</span><span class="emoji">🌅🪟</span>
+      </a>
+      <a class="tool-btn wide" href="./smart-home/chione.html" aria-label="打开雪之宁芙 喀俄涅" style="background:linear-gradient(135deg,rgba(232,246,255,.62),rgba(210,232,252,.52))">
+        <span>雪之宁芙 喀俄涅</span><span class="emoji">❄️🌬️</span>
+      </a>
+      <a class="tool-btn wide" href="./smart-home/panel-mute.html" aria-label="打开中控静音设置" style="background:linear-gradient(135deg,rgba(242,234,255,.66),rgba(225,238,255,.58))">
+        <span>中控静音</span><span class="emoji" aria-hidden="true">🌙🔕</span>
+      </a>
+    </section>
+
+  </main>
+
+  <div class="tool-overlay" id="toolOverlay" aria-hidden="true">
+    <div class="backdrop" id="toolBackdrop"></div>
+    <div class="tool-panel" id="toolPanel" role="dialog" aria-modal="true">
+      <div class="tool-topbar">
+        <div class="tool-title" id="toolTitle">小工具</div>
+        <button class="cute-close" id="toolClose" type="button">🐾 返回主页</button>
+      </div>
+      <iframe class="tool-iframe" id="toolFrame" title="Lw&5 小工具" loading="eager"></iframe>
+      <div class="tool-loading" id="toolLoading" role="status" hidden><span id="toolLoadingText">正在打开…</span><button type="button" id="toolRetry" hidden>重新加载</button></div>
+    </div>
+  </div>
+
+  <script src="./shared/local-control-v1.js"></script>
+  <script>
+    // Register PWA service worker
+    (function(){
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(() => {});
+        });
+      }
+    })();
+
+    // The new worker activates only after its entire offline cache is ready.
+    (function(){
+      const btn = document.getElementById('updateBtn');
+      if (!btn) return;
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        if (!navigator.onLine) { window.LW5UI?.notify('当前离线，联网后再更新；已保存的数据不会改变'); return; }
+        btn.disabled = true;
+        btn.textContent = '🍬 更新中...';
+        try{
+          const check = await window.LW5UI.fetch('./sw.js?check=' + Date.now(), {cache:'no-store',timeoutMs:10000});
+          if (!check.ok) throw new Error('更新服务暂不可用');
+          if ('serviceWorker' in navigator) {
+            const registration = await navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'});
+            let candidate = registration.installing || registration.waiting;
+            const track = () => { candidate = registration.installing || candidate; };
+            registration.addEventListener('updatefound', track);
+            try {
+              if (!candidate) await registration.update();
+              candidate = registration.installing || registration.waiting || candidate || registration.active;
+              if (!candidate) throw new Error('新版尚未就绪');
+              await new Promise((resolve, reject) => {
+                const finish = ok => {
+                  clearTimeout(timer);
+                  candidate.removeEventListener('statechange', changed);
+                  if (ok) resolve(); else reject(new Error('离线资源尚未就绪'));
+                };
+                const changed = () => {
+                  if (candidate.state === 'activated') finish(true);
+                  else if (candidate.state === 'redundant') finish(false);
+                };
+                const timer = setTimeout(() => finish(false), 45000);
+                candidate.addEventListener('statechange', changed);
+                changed();
+              });
+            } finally { registration.removeEventListener('updatefound', track); }
+          }
+        }catch(_){
+          btn.disabled = false;
+          btn.textContent = '🧁 一键更新';
+          window.LW5UI?.notify('更新失败，请检查网络后重试；本地数据已保留');
+          return;
+        }
+        // cache-busting reload
+        const url = new URL(location.href);
+        url.searchParams.set('v', String(Date.now()));
+        location.href = url.toString();
+      });
+    })();
+
+    (function(){
+      const sunBtn = document.getElementById('sunPress');
+      const toast = document.getElementById('homeToast');
+      const nebulaOverlay = document.getElementById('nebulaOverlay');
+      const nebulaStatus = document.getElementById('nebulaStatus');
+      const nebulaHint = document.getElementById('nebulaHint');
+      const nebulaBack = document.getElementById('nebulaBack');
+      const nebulaBurst = nebulaOverlay?.querySelector('.nebula-burst');
+      const localDiscovery = window.LW5LocalControl;
+      const LOCAL_CONTROL_PATH = '/sun-mode?from=home&ui=7of9-v59';
+      let LOCAL_ORIGIN = localDiscovery.fallbackOrigin;
+      let LOCAL_CONTROL_URL = LOCAL_ORIGIN + LOCAL_CONTROL_PATH;
+      localDiscovery.addHelp(nebulaHint, LOCAL_CONTROL_PATH, cancelPendingLocalNavigation);
+      const VISUAL_TEST = new URL(location.href).searchParams.get('visual-test') === '1';
+      const LIGHT_SEQUENCE = [
+        { loop: 9, name: '主卧射灯' },
+        { loop: 4, name: '客厅射灯' },
+        { loop: 3, name: '客厅吊灯' },
+        { loop: 1, name: '玄关灯带' },
+        { loop: 2, name: '玄关射灯' },
+        { loop: 5, name: '餐厅吊灯' },
+        { loop: 6, name: '餐厅射灯' },
+        { loop: 8, name: '主卧吊灯' },
+        { loop: 7, name: '衣帽间' },
+      ];
+      const STEP_COUNT = LIGHT_SEQUENCE.length;
+      const HOME_VISUAL_STEP = 4;
+      const PRIME_DURATION = 120;
+      const OPEN_DURATION = 680;
+      const CLOSE_DURATION = 560;
+      let handoffTimer = null;
+      let needsLocalProbe = false;
+      let toastTimer = null;
+      let nebulaStep = 0;
+      let nebulaMode = 'mini';
+      let transitionToken = 0;
+      let localConnectPromise = null;
+      let bridgeOrigin = '', bridgeControlsAvailable = false, confirmedLights = null, lightRequest = null;
+      let localConnectController = null;
+      let localConnectSequence = 0;
+
+      window.__nebulaProgress = 0;
+      window.__nebulaEnergy = 0;
+      window.__nebulaExpansion = 0;
+
+      function showHomeToast(message){
+        if (!toast) return;
+        toast.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+      }
+
+      function clamp(value, min, max){
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function setLocalControlState(state, message){
+        if (!nebulaHint) return;
+        const labels = {
+          idle:'展开后自动连接本地控制',
+          connecting:'正在连接本地控制…',
+          connected:'已连接',
+          retry:'未连接，点击重试',
+        };
+        nebulaHint.classList.remove('idle', 'connecting', 'connected', 'retry');
+        nebulaHint.classList.add(state);
+        nebulaHint.textContent = message || labels[state] || labels.retry;
+        const canEnterLocal = state === 'retry' || state === 'connected';
+        nebulaHint.setAttribute('aria-disabled', String(!canEnterLocal));
+        if (canEnterLocal) {
+          nebulaHint.setAttribute('href', LOCAL_CONTROL_URL);
+        } else {
+          nebulaHint.removeAttribute('href');
+        }
+      }
+
+      function enterLocalControl(sequence, message){
+        setLocalControlState('connecting', message || '已找到本地控制，正在进入…');
+        clearTimeout(handoffTimer);
+        handoffTimer = setTimeout(() => {
+          if (sequence === localConnectSequence && nebulaMode === 'expanded') {
+            syncBridgeLights(sequence);
+          }
+        }, localDiscovery.navigationTimeoutMs);
+        window.setTimeout(() => {
+          if (document.hidden || sequence !== localConnectSequence || nebulaMode !== 'expanded') return;
+          try { window.location.assign(LOCAL_CONTROL_URL + '&ts=' + Date.now()); }
+          catch (_) {
+            clearTimeout(handoffTimer);
+            syncBridgeLights(sequence);
+          }
+        }, 80);
+      }
+
+      function cancelPendingLocalNavigation(){
+        clearBridgeLights();
+        localConnectSequence += 1;
+        localConnectController?.abort();
+        localConnectController = null;
+        localConnectPromise = null;
+        clearTimeout(handoffTimer);
+        setLocalControlState('retry', '已选择入口；若未打开，可重试或展开连接帮助');
+      }
+
+      function clearBridgeLights() {
+        lightRequest?.abort();
+        lightRequest = null;
+        bridgeOrigin = '';
+        bridgeControlsAvailable = false;
+        confirmedLights = null;
+      }
+
+      function resetLocalControlConnection(){
+        clearBridgeLights();
+        localConnectSequence += 1;
+        clearTimeout(handoffTimer);
+        LOCAL_ORIGIN = localDiscovery.fallbackOrigin;
+        LOCAL_CONTROL_URL = LOCAL_ORIGIN + LOCAL_CONTROL_PATH;
+        localConnectController?.abort();
+        localConnectController = null;
+        localConnectPromise = null;
+        setLocalControlState('idle');
+      }
+
+      function connectLocalControl(){
+        if (document.hidden || nebulaMode !== 'expanded') return Promise.resolve(false);
+        if (VISUAL_TEST) {
+          setLocalControlState('retry', '视觉测试模式：点击可重试本地连接');
+          return Promise.resolve(false);
+        }
+        if (localConnectPromise) return localConnectPromise;
+
+        const sequence = ++localConnectSequence;
+        const controller = new AbortController();
+        localConnectController = controller;
+        needsLocalProbe = false;
+        setLocalControlState('connecting');
+        localConnectPromise = localDiscovery.discover({ signal: controller.signal }).then(origin => {
+          if (document.hidden || sequence !== localConnectSequence || controller.signal.aborted || nebulaMode !== 'expanded') return false;
+          localConnectController = null;
+          localConnectPromise = null;
+          if (origin) {
+            bridgeOrigin = origin;
+            LOCAL_ORIGIN = origin;
+            LOCAL_CONTROL_URL = origin + LOCAL_CONTROL_PATH;
+            enterLocalControl(sequence);
+            return true;
+          }
+          setLocalControlState('retry', '自动连接未确认，点击直接进入或展开连接帮助');
+          return false;
+        });
+        return localConnectPromise;
+      }
+
+      function resumeLocalConnection(){
+        resetLocalControlConnection();
+        needsLocalProbe = true;
+        // Returning from the controller must not immediately navigate away again.
+        if (nebulaMode === 'expanded') setLocalControlState('retry', '连接已重置，点击重新查找本地控制');
+      }
+      window.addEventListener('pageshow', resumeLocalConnection);
+      window.addEventListener('online', resumeLocalConnection);
+      window.addEventListener('offline', resumeLocalConnection);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) resetLocalControlConnection();
+        else resumeLocalConnection();
+      });
+
+      function setNebulaReveal(expansion, sunRect = window.__nebulaSunRect){
+        if (!nebulaOverlay || !sunRect) return;
+        const progress = clamp(Number(expansion) || 0, 0, 1);
+        const startRadius = sunRect.width / 2;
+        const farthestX = Math.max(sunRect.centerX, window.innerWidth - sunRect.centerX);
+        const farthestY = Math.max(sunRect.centerY, window.innerHeight - sunRect.centerY);
+        const fullRadius = Math.hypot(farthestX, farthestY) + 96;
+        const revealRadius = startRadius + (fullRadius - startRadius) * progress;
+        const feather = 24 + Math.sin(Math.PI * progress) * 54;
+        nebulaOverlay.style.setProperty('--nebula-reveal-radius', revealRadius + 'px');
+        nebulaOverlay.style.setProperty('--nebula-feather', feather + 'px');
+      }
+
+      function syncSunGeometry(){
+        if (!sunBtn || !nebulaOverlay) return;
+        const rect = sunBtn.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const stageSize = Math.min(window.innerWidth * .64, 300);
+        const miniScale = clamp(rect.width / Math.max(1, stageSize * 1.12), .15, .34);
+        const miniX = centerX - window.innerWidth / 2;
+        const miniY = centerY - window.innerHeight / 2;
+        nebulaOverlay.style.setProperty('--sun-x', centerX + 'px');
+        nebulaOverlay.style.setProperty('--sun-y', centerY + 'px');
+        nebulaOverlay.style.setProperty('--sun-radius', (rect.width / 2) + 'px');
+        nebulaOverlay.style.setProperty('--sun-size', rect.width + 'px');
+        nebulaOverlay.style.setProperty('--nebula-mini-x', miniX + 'px');
+        nebulaOverlay.style.setProperty('--nebula-mini-y', miniY + 'px');
+        nebulaOverlay.style.setProperty('--nebula-mini-scale', String(miniScale));
+        window.__nebulaSunRect = {
+          left:rect.left,
+          top:rect.top,
+          width:rect.width,
+          height:rect.height,
+          centerX,
+          centerY,
+        };
+        setNebulaReveal(window.__nebulaExpansion, window.__nebulaSunRect);
+      }
+
+      function animateExpansion(target, duration, token){
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          window.__nebulaExpansion = target; setNebulaReveal(target); return Promise.resolve(true);
+        }
+        const from = Number(window.__nebulaExpansion || 0);
+        const opening = target > from;
+        const startedAt = performance.now();
+        return new Promise((resolve) => {
+          const tick = (now) => {
+            if (token !== transitionToken) {
+              resolve(false);
+              return;
+            }
+            const elapsed = clamp((now - startedAt) / duration, 0, 1);
+            const openingPhase = clamp((elapsed - .06) / .94, 0, 1);
+            const eased = opening
+              ? 1 - Math.pow(1 - openingPhase, 3)
+              : (elapsed < .5 ? 4 * elapsed * elapsed * elapsed : 1 - Math.pow(-2 * elapsed + 2, 3) / 2);
+            window.__nebulaExpansion = from + (target - from) * eased;
+            setNebulaReveal(window.__nebulaExpansion);
+            if (elapsed < 1) {
+              requestAnimationFrame(tick);
+            } else {
+              window.__nebulaExpansion = target;
+              setNebulaReveal(target);
+              resolve(true);
+            }
+          };
+          requestAnimationFrame(tick);
+        });
+      }
+
+      function animateVisualStep(target, duration, token){
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          setNebulaVisualStep(target); return Promise.resolve(true);
+        }
+        const from = Number(window.__nebulaProgress || 0) * STEP_COUNT;
+        const startedAt = performance.now();
+        return new Promise((resolve) => {
+          const tick = (now) => {
+            if (token !== transitionToken) {
+              resolve(false);
+              return;
+            }
+            const elapsed = clamp((now - startedAt) / duration, 0, 1);
+            const eased = elapsed * (2 - elapsed);
+            setNebulaVisualStep(from + (target - from) * eased);
+            if (elapsed < 1) {
+              requestAnimationFrame(tick);
+            } else {
+              setNebulaVisualStep(target);
+              resolve(true);
+            }
+          };
+          requestAnimationFrame(tick);
+        });
+      }
+
+      function setNebulaStep(step, label){
+        nebulaStep = Math.max(0, Math.min(STEP_COUNT, step));
+        setNebulaVisualStep(nebulaStep);
+        nebulaOverlay?.classList.toggle('done', nebulaStep === STEP_COUNT);
+        if (label) {
+          nebulaStatus.textContent = label;
+        } else if (nebulaStep === 0) {
+          nebulaStatus.textContent = '灯光预览 · 向右旋转';
+        } else if (nebulaStep === STEP_COUNT) {
+          nebulaStatus.textContent = '九盏灯已全部点亮';
+        } else {
+          nebulaStatus.textContent = '已点亮 ' + nebulaStep + ' / ' + STEP_COUNT + '：' + LIGHT_SEQUENCE[nebulaStep - 1].name;
+        }
+      }
+
+      function setNebulaVisualStep(step){
+        const visualStep = Math.max(0, Math.min(STEP_COUNT, Number(step) || 0));
+        const progress = visualStep / STEP_COUNT;
+        const energy = Math.pow(progress, .78);
+        window.__nebulaProgress = progress;
+        window.__nebulaEnergy = energy;
+        nebulaOverlay?.style.setProperty('--nebula-level', String(progress));
+        nebulaOverlay?.style.setProperty('--nebula-energy', String(energy));
+        window.dispatchEvent(new CustomEvent('lw5-nebula-progress', { detail: { step: visualStep, progress, energy } }));
+      }
+
+      function pulseNebula(direction){
+        if (nebulaBurst) {
+          nebulaBurst.classList.remove('ignite', 'extinguish');
+          void nebulaBurst.offsetWidth;
+          nebulaBurst.classList.add(direction > 0 ? 'ignite' : 'extinguish');
+        }
+        window.dispatchEvent(new CustomEvent('lw5-nebula-ignite', { detail: { direction, step: nebulaStep } }));
+      }
+
+      async function showNebula(){
+        if (!nebulaOverlay || nebulaMode !== 'mini') return;
+        const token = ++transitionToken;
+        nebulaMode = 'priming';
+        syncSunGeometry();
+        resetLocalControlConnection();
+
+        nebulaOverlay.classList.remove('done', 'priming', 'collapsing', 'expanded', 'control-ready');
+        nebulaBurst?.classList.remove('ignite', 'extinguish');
+        nebulaOverlay.setAttribute('aria-hidden', 'false');
+        nebulaStep = 0;
+        nebulaStatus.textContent = '灯光预览 · 向右旋转';
+        sunBtn.disabled = true;
+        sunBtn.classList.add('working');
+        document.body.classList.add('nebula-active');
+        void nebulaOverlay.offsetWidth;
+        nebulaOverlay.classList.add('priming');
+        window.dispatchEvent(new CustomEvent('lw5-nebula-prime-start'));
+        const primed = await animateVisualStep(0, PRIME_DURATION, token);
+        if (!primed || token !== transitionToken) return;
+        nebulaOverlay.classList.remove('priming');
+        nebulaMode = 'expanding';
+        void nebulaOverlay.offsetWidth;
+        nebulaOverlay.classList.add('expanding');
+        window.dispatchEvent(new CustomEvent('lw5-nebula-expand-start'));
+        const completed = await animateExpansion(1, OPEN_DURATION, token);
+        if (!completed || token !== transitionToken) return;
+        nebulaOverlay.classList.remove('expanding');
+        nebulaOverlay.classList.add('expanded', 'control-ready');
+        nebulaMode = 'expanded';
+        window.dispatchEvent(new CustomEvent('lw5-nebula-expanded'));
+        connectLocalControl();
+      }
+
+      async function closeNebula(){
+        if (!nebulaOverlay || nebulaMode !== 'expanded') return;
+        const token = ++transitionToken;
+        nebulaMode = 'collapsing';
+        resetLocalControlConnection();
+        nebulaOverlay.classList.remove('expanded', 'control-ready', 'done');
+        nebulaOverlay.classList.add('collapsing');
+        setNebulaStep(0);
+        window.dispatchEvent(new CustomEvent('lw5-nebula-collapse-start'));
+        const completed = await animateExpansion(0, CLOSE_DURATION, token);
+        if (!completed || token !== transitionToken) return;
+        nebulaOverlay.classList.remove('collapsing');
+        nebulaOverlay.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('nebula-active');
+        sunBtn.disabled = false;
+        sunBtn.classList.remove('working');
+        nebulaMode = 'mini';
+        syncSunGeometry();
+        window.dispatchEvent(new CustomEvent('lw5-nebula-collapse-complete'));
+        animateVisualStep(HOME_VISUAL_STEP, 420, token);
+      }
+
+      // A verified bridge normally takes over. If its top-level handoff stalls,
+      // read the real circuit states before allowing a gesture to control them.
+      async function requestLights(sequence, command) {
+        if (!bridgeOrigin || lightRequest || sequence !== localConnectSequence) return;
+        const controller = new AbortController();
+        lightRequest = controller;
+        const timeout = setTimeout(() => controller.abort(), 7000);
+        try {
+          const route = command ? '/api/sun-lights/' + command.loop + '/' + (command.on ? 'on' : 'off') : '/api/status';
+          const response = await fetch(bridgeOrigin + route, {method:command ? 'POST' : 'GET',
+            cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal});
+          if (!response.ok) throw new Error('灯光状态未确认');
+          const data = await response.json();
+          if (sequence !== localConnectSequence || lightRequest !== controller) return;
+          if (!Array.isArray(data.lights) || data.lights.length !== STEP_COUNT) throw new Error('状态不完整');
+          const states = new Map(data.lights.map(light => [light.loop,light.on]));
+          if (!LIGHT_SEQUENCE.every(light => typeof states.get(light.loop) === 'boolean')) throw new Error('状态不完整');
+          if (command && (data.ok !== true || data.loop !== command.loop || data.on !== command.on ||
+              states.get(command.loop) !== command.on)) throw new Error('回执不符');
+          confirmedLights = states;
+          const count = LIGHT_SEQUENCE.filter(light => states.get(light.loop)).length;
+          setNebulaStep(count, '当前亮着 ' + count + ' / ' + STEP_COUNT + ' 盏灯');
+          setLocalControlState('connected', '状态已确认 · 打开中控');
+          if (command) pulseNebula(command.on ? 1 : -1);
+        } catch {
+          if (sequence !== localConnectSequence || lightRequest !== controller) return;
+          confirmedLights = null;
+          nebulaStatus.textContent = '灯光状态未确认';
+          setLocalControlState('retry', '可滑动重新读取，或点击进入中控');
+        } finally {
+          clearTimeout(timeout);
+          if (lightRequest === controller) lightRequest = null;
+        }
+      }
+      function syncBridgeLights(sequence) {
+        if (!bridgeOrigin || sequence !== localConnectSequence || nebulaMode !== 'expanded') return;
+        bridgeControlsAvailable = true;
+        setLocalControlState('retry', '已发现中控，可点击直接进入');
+        nebulaStatus.textContent = '正在读取灯光状态…';
+        requestLights(sequence);
+      }
+      function moveNebulaStep(direction){
+        if (!nebulaOverlay?.classList.contains('control-ready') || document.hidden) return;
+        if (bridgeOrigin) {
+          if (!bridgeControlsAvailable || lightRequest) return;
+          if (!confirmedLights) { syncBridgeLights(localConnectSequence); return; }
+          const on = direction > 0;
+          const order = on ? LIGHT_SEQUENCE : [...LIGHT_SEQUENCE].reverse();
+          const light = order.find(item => confirmedLights.get(item.loop) !== on);
+          if (light) {
+            nebulaStatus.textContent = '等待中控确认 · ' + light.name;
+            requestLights(localConnectSequence, {loop:light.loop, on});
+          }
+          return;
+        }
+        const next = clamp(nebulaStep + direction, 0, STEP_COUNT);
+        if (next === nebulaStep) return;
+        const light = LIGHT_SEQUENCE[Math.max(next, nebulaStep) - 1];
+        setNebulaStep(next, '灯光预览 ' + next + ' / ' + STEP_COUNT + ' · ' + light.name);
+        pulseNebula(direction);
+      }
+
+      function pressSun(){
+        if (!sunBtn || sunBtn.disabled) return;
+        showNebula();
+      }
+
+      window.lw5NebulaControl = {
+        get step(){ return nebulaStep; },
+        get mode(){ return nebulaMode; },
+        move: moveNebulaStep,
+        preview: setNebulaVisualStep,
+      };
+      nebulaBack?.addEventListener('click', closeNebula);
+      nebulaHint?.addEventListener('click', (event) => {
+        if (nebulaMode !== 'expanded' || nebulaHint.getAttribute('aria-disabled') === 'true') {
+          event.preventDefault();
+          return;
+        }
+        // A failed HTTPS probe keeps a native direct link available. After a
+        // network/page restore, a click first performs fresh bounded discovery.
+        if (needsLocalProbe) {
+          event.preventDefault();
+          connectLocalControl();
+          return;
+        }
+        const sequence = ++localConnectSequence;
+        clearTimeout(handoffTimer);
+        nebulaHint.textContent = '正在进入本地控制…';
+        handoffTimer = setTimeout(() => {
+          if (sequence === localConnectSequence && nebulaMode === 'expanded') setLocalControlState('retry', '进入尚未完成，点击重试或展开连接帮助');
+        }, localDiscovery.navigationTimeoutMs);
+      });
+      sunBtn?.addEventListener('click', pressSun);
+      window.addEventListener('resize', syncSunGeometry, { passive:true });
+      window.addEventListener('orientationchange', syncSunGeometry, { passive:true });
+      requestAnimationFrame(() => {
+        syncSunGeometry();
+        setNebulaStep(0);
+        setNebulaVisualStep(HOME_VISUAL_STEP);
+      });
+    })();
+
+    (function(){
+      // ===== BGM =====
+      const bgm = document.getElementById('homeBgm');
+      const btn = document.getElementById('musicBtn');
+      const KEY = 'lw5_home_bgm_on_v1';
+      let on = '1';
+      try { on = localStorage.getItem(KEY) ?? '1'; } catch {}
+      let playAttempt = 0;
+
+      function syncBtn(){
+        btn.textContent = on === '1' ? '🎵 音乐：开' : '🔇 音乐：关';
+      }
+
+      async function tryPlay(){
+        if (!bgm || on !== '1') return;
+        const attempt = ++playAttempt;
+        try {
+          bgm.volume = 0.55;
+          await bgm.play();
+          if (attempt === playAttempt) syncBtn();
+        } catch (e) {
+          if (attempt === playAttempt && on === '1') btn.textContent = '🎵 点我开音乐';
+        }
+      }
+
+      btn.addEventListener('click', async () => {
+        on = on === '1' && !bgm.paused ? '0' : '1';
+        playAttempt++;
+        try { localStorage.setItem(KEY, on); } catch {}
+        syncBtn();
+        if (on === '1') {
+          await tryPlay();
+        } else {
+          try { bgm.pause(); } catch(e) {}
+        }
+      });
+
+      syncBtn();
+      // 尝试自动播放；失败的话用户点按钮即可
+      tryPlay();
+      // 兜底：首次触摸/点击时再 kick 一次
+      const kick = (event) => { if (!btn.contains(event.target)) tryPlay(); };
+      window.addEventListener('touchstart', kick, { once:true, passive:true });
+      window.addEventListener('click', kick, { once:true });
+
+      // 切到后台/锁屏/切应用时自动停音乐；回到前台再按开关状态恢复
+      document.addEventListener('visibilitychange', () => {
+        if (!bgm) return;
+        if (document.hidden) {
+          try { bgm.pause(); } catch(e) {}
+        } else {
+          // 只有在开关为“开”时才尝试恢复
+          if (on === '1') tryPlay();
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        try { bgm.pause(); } catch(e) {}
+      });
+
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const card = document.querySelector('main.card');
+      // A same-tab return (including a browser-restored page) should be immediate.
+      let homeSeen = history.state?.lw5HomeSeen;
+      try {
+        homeSeen ||= sessionStorage.getItem('lw5.home.seen') === '1';
+        sessionStorage.setItem('lw5.home.seen','1');
+      } catch {}
+      if (!location.hash && !reducedMotion.matches && !homeSeen &&
+          performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
+        card.animate?.([{opacity:.35, translate:'0 8px'}, {opacity:1, translate:'0 0'}],
+          {duration:200, easing:'ease-out'});
+      }
+      history.replaceState({...history.state, lw5HomeSeen:true}, '');
+
+      // ===== Tool overlay (iframe) =====
+      const overlay = document.getElementById('toolOverlay');
+      const backdrop = document.getElementById('toolBackdrop');
+      const panel = document.getElementById('toolPanel');
+      let frame = document.getElementById('toolFrame');
+      const closeBtn = document.getElementById('toolClose');
+      const titleEl = document.getElementById('toolTitle');
+      const loadingEl = document.getElementById('toolLoading');
+      const loadingText = document.getElementById('toolLoadingText');
+      const retryBtn = document.getElementById('toolRetry');
+      const toolPages = {stock:'仓储管理',travel:'去玩咯',conflict:'分歧终端机',islands:'海岛手记'};
+      const scrollPositions = new Map();
+      let loadingTimer, currentTool = '', opener = null, closeRequest = null, toolHistoryPending = false;
+
+      const toolboxLaunch = document.getElementById('toolboxLaunch');
+      const toolboxDialog = document.getElementById('toolboxDialog');
+      let toolboxMotion, closingToolbox = false;
+      let toolboxFrames;
+      toolboxLaunch.addEventListener('click', () => {
+        if (toolboxDialog.open || currentTool) return;
+        toolboxDialog.showModal();
+        toolboxLaunch.setAttribute('aria-expanded','true');
+        if (!reducedMotion.matches && toolboxDialog.animate) {
+          const from = toolboxLaunch.getBoundingClientRect(), to = toolboxDialog.getBoundingClientRect();
+          const dx = from.left + from.width / 2 - to.left - to.width / 2;
+          const dy = from.top + from.height / 2 - to.top - to.height / 2;
+          const scale = Math.min(from.width / to.width, from.height / to.height);
+          toolboxFrames = [
+            { transform: 'translate('+dx+'px,'+dy+'px) scale('+scale+')', opacity:.25 },
+            { transform: 'translate(0,0) scale(1)', opacity:1 }
+          ];
+          toolboxMotion = toolboxDialog.animate(toolboxFrames, {duration:300,easing:'cubic-bezier(.22,.78,.24,1)'});
+        }
+      });
+      async function closeToolbox(animate = true) {
+        if (!toolboxDialog.open || (animate && closingToolbox)) return;
+        toolboxMotion?.cancel();
+        if (animate && toolboxFrames && !reducedMotion.matches) {
+          closingToolbox = true;
+          toolboxMotion = toolboxDialog.animate(toolboxFrames, {direction:'reverse',duration:150,easing:'ease-out'});
+          try { await toolboxMotion.finished; } catch { return; }
+        }
+        closingToolbox = false;
+        toolboxLaunch.setAttribute('aria-expanded','false');
+        toolboxDialog.close();
+      }
+      document.getElementById('toolboxClose').addEventListener('click', () => closeToolbox());
+      toolboxDialog.addEventListener('cancel', e => { e.preventDefault(); closeToolbox(); });
+      toolboxDialog.addEventListener('click', e => {
+        if (e.target !== toolboxDialog) return;
+        const r = toolboxDialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeToolbox();
+      });
+      toolboxDialog.addEventListener('close', () => {
+        if (!toolboxDialog.open && !currentTool) toolboxLaunch.focus({preventScroll:true});
+      });
+
+
+      function loadTool(retry = false) {
+        clearTimeout(loadingTimer);
+        panel.classList.add('loading');
+        panel.setAttribute('aria-busy', 'true');
+        loadingEl.hidden = false;
+        loadingEl.classList.remove('failed');
+        loadingText.textContent = '正在打开' + toolPages[currentTool] + '…';
+        retryBtn.hidden = true;
+        const pageURL = './' + currentTool + '/' + (retry ? '?v=' + Date.now() : '');
+        // Replacing the subframe location keeps browser Back on the shell route,
+        // instead of adding a second joint-history entry for the island page.
+        frame.contentWindow.location.replace(new URL(pageURL, location.href).href);
+        loadingTimer = setTimeout(() => {
+          loadingEl.classList.add('failed');
+          commitToolRoute();
+          loadingText.textContent = '加载较慢或网络不可用';
+          retryBtn.hidden = false;
+        }, 12000);
+      }
+
+      function commitToolRoute() {
+        if (!toolHistoryPending || !currentTool) return;
+        toolHistoryPending = false;
+        history.pushState({...history.state, lw5Tool:currentTool}, '', '#' + currentTool);
+      }
+
+      function finishToolLoad() {
+        if (!currentTool || !panel.classList.contains('loading')) return;
+        try {
+          if (!frame.contentWindow.location.pathname.endsWith('/' + currentTool + '/')) return;
+          if (!frame.contentDocument.querySelector('body script')) throw new Error('Incomplete page');
+          commitToolRoute();
+          frame.contentWindow.scrollTo(0, scrollPositions.get(currentTool) || 0);
+          clearTimeout(loadingTimer);
+          panel.classList.remove('loading');
+          panel.setAttribute('aria-busy', 'false');
+          loadingEl.hidden = true;
+        } catch (_) {
+          clearTimeout(loadingTimer);
+          loadingEl.classList.add('failed');
+          commitToolRoute();
+          loadingText.textContent = '页面未能加载，请重试';
+          retryBtn.hidden = false;
+        }
+      }
+      frame.addEventListener('load', finishToolLoad);
+      retryBtn.addEventListener('click', () => loadTool(true));
+
+      function openTool(tool){
+        if (tool === 'wheel') { location.href = './wheel/'; return; }
+        if (!overlay || !panel || !frame) return;
+        if (!toolPages[tool] || currentTool === tool) return;
+        currentTool = tool;
+        const trigger = document.querySelector('[data-tool="' + tool + '"]');
+        opener = trigger?.closest('#toolboxDialog') ? toolboxLaunch : trigger;
+        panel.classList.toggle('wheel-fullscreen', tool === 'wheel');
+        panel.classList.toggle('islands-fullscreen', tool === 'islands');
+
+        panel.classList.remove('sheet');
+        panel.classList.add('full');
+        titleEl.textContent = toolPages[tool];
+        // Push after the child navigates so Back preserves a dirty island draft.
+        toolHistoryPending = location.hash !== '#' + tool || history.state?.lw5Tool !== tool;
+        if (toolHistoryPending && location.hash === '#' + tool) {
+          history.replaceState({...history.state, lw5Tool:null}, '', location.pathname + location.search);
+        }
+
+        overlay.classList.add('show');
+        overlay.setAttribute('aria-hidden','false');
+        document.body.classList.add('tool-active');
+        document.querySelector('main.card').inert = true;
+        document.querySelectorAll('.music-btn').forEach(el => { el.inert = true; });
+        toolboxLaunch.inert = true;
+        frame.title = toolPages[tool];
+        panel.setAttribute('aria-label', toolPages[tool]);
+        loadTool();
+        closeBtn.focus({preventScroll:true});
+      }
+
+      function closeTool({approved=false,fromHistory=false}={}){
+        if (closeRequest) return closeRequest;
+        if (!overlay || !currentTool) return Promise.resolve(true);
+        const closingTool = currentTool;
+        closeRequest = (async () => {
+          if (closingTool === 'islands' && !approved && !panel.classList.contains('loading')) {
+            try {
+              const journal = frame.contentWindow.LW5Journal;
+              if (typeof journal?.requestClose === 'function') {
+                if (await journal.requestClose() !== true) return false;
+              } else {
+                // An incomplete/error page has no draft. If a journal did load
+                // but its close API failed, never silently discard its work.
+                const state = journal?.getState?.();
+                if (state?.dirty || state?.busy) return false;
+              }
+            } catch (_) {
+              window.LW5UI?.notify('请先在手记里保存或取消编辑，再返回主页');
+              return false;
+            }
+          }
+          if (currentTool !== closingTool) return false;
+          try { scrollPositions.set(currentTool, frame.contentWindow.scrollY); } catch (_) {}
+          currentTool = '';
+          toolHistoryPending = false;
+          clearTimeout(loadingTimer);
+          overlay.classList.remove('show');
+          overlay.setAttribute('aria-hidden','true');
+          panel.classList.remove('islands-fullscreen');
+          document.body.classList.remove('tool-active');
+          document.querySelector('main.card').inert = false;
+          document.querySelectorAll('.music-btn').forEach(el => { el.inert = false; });
+          toolboxLaunch.inert = false;
+          // Destroy the child navigable and its joint-history entries on close.
+          const previousFrame = frame;
+          frame = previousFrame.cloneNode(false);
+          frame.removeAttribute('src');
+          frame.addEventListener('load', finishToolLoad);
+          previousFrame.replaceWith(frame);
+          if (!fromHistory && history.state?.lw5Tool === closingTool) history.back();
+          opener?.focus({preventScroll:true});
+          return true;
+        })().finally(() => { closeRequest = null; });
+        return closeRequest;
+      }
+
+      document.querySelectorAll('[data-tool]').forEach(btnEl => {
+        btnEl.addEventListener('click', event => {
+          if (btnEl.dataset.tool === 'islands') event.preventDefault();
+          if (toolboxDialog.open && btnEl.closest('#toolboxDialog')) closeToolbox(false);
+          openTool(btnEl.dataset.tool);
+        });
+      });
+
+      closeBtn?.addEventListener('click', () => { void closeTool(); });
+      backdrop?.addEventListener('click', () => { void closeTool(); });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeTool();
+      });
+
+      // 子页面（iframe内）发消息回主页关闭
+      window.addEventListener('message', (ev) => {
+        if (ev.source === frame.contentWindow && ev.origin === location.origin && ev?.data?.type === 'lw5-tool-ready') finishToolLoad();
+        if (ev.source === frame.contentWindow && ev.origin === location.origin && ev?.data?.type === 'lw5-close-tool') void closeTool();
+        if (currentTool === 'islands' && ev.source === frame.contentWindow && ev.origin === location.origin && ev?.data?.type === 'lw5:island-close') void closeTool({approved:true});
+      });
+      window.addEventListener('hashchange', async () => {
+        const tool = location.hash.slice(1);
+        if (currentTool && tool !== currentTool) {
+          if (!await closeTool({fromHistory:true})) {
+            history.pushState({...history.state, lw5Tool:currentTool}, '', '#' + currentTool);
+            return;
+          }
+        }
+        if (toolPages[tool]) openTool(tool);
+      });
+
+      // 支持直接打开 hash
+      if (location.hash === '#wheel') openTool('wheel');
+      if (location.hash === '#stock') openTool('stock');
+      if (location.hash === '#travel') openTool('travel');
+      if (location.hash === '#conflict') openTool('conflict');
+      if (location.hash === '#islands') openTool('islands');
+
+    })();
+  </script>
+  <script type="module">
+    let THREE, createNebulaVisuals, loadModules;
+    const overlay = document.getElementById('nebulaOverlay');
+    const canvas = document.getElementById('nebulaCanvas');
+    let renderer;
+    let scene;
+    let camera;
+    let group;
+    let nebulaVisuals;
+    let frame = 0;
+    let fallbackMode = false;
+    let ctx2d = null;
+    let fallbackParticles = [];
+    let pointerX = 0;
+    let pointerY = 0;
+    let targetPointerX = 0;
+    let targetPointerY = 0;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let pointerActive = false;
+    let dragBoost = 0;
+    let spinBoost = 0;
+    let dragAccumulator = 0;
+    let lastControlClientX = 0;
+    let renderedProgress = 0;
+    let flashEnergy = 0;
+    let flashDirection = 1;
+    let highQuality = false;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const DRAG_STEP_PX = 46;
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function getExpansion() {
+      return clamp(Number(window.__nebulaExpansion || 0), 0, 1);
+    }
+
+    function getSunRect() {
+      return window.__nebulaSunRect || {
+        width:64,
+        height:64,
+        centerX:(window.innerWidth || 1) / 2,
+        centerY:(window.innerHeight || 1) * .08,
+      };
+    }
+
+    function updatePointerFromPoint(clientX, clientY, active) {
+      const nextX = clamp(((clientX / (window.innerWidth || 1)) - .5) * 2, -1.35, 1.35);
+      const nextY = clamp(((clientY / (window.innerHeight || 1)) - .5) * 2, -1.35, 1.35);
+      if (active) {
+        const dx = nextX - lastPointerX;
+        const dy = nextY - lastPointerY;
+        dragBoost = Math.min(1.8, dragBoost + Math.hypot(dx, dy) * 2.4);
+        spinBoost = clamp(spinBoost + dx * .48, -1.35, 1.35);
+      }
+      targetPointerX = nextX;
+      targetPointerY = nextY;
+      lastPointerX = nextX;
+      lastPointerY = nextY;
+    }
+
+    function handleControlDrag(clientX) {
+      if (!pointerActive || !window.lw5NebulaControl) return;
+      const dx = clientX - lastControlClientX;
+      lastControlClientX = clientX;
+      if (Math.abs(dx) > 90) return;
+      dragAccumulator += dx;
+      while (dragAccumulator >= DRAG_STEP_PX) {
+        window.lw5NebulaControl.move(1);
+        dragAccumulator -= DRAG_STEP_PX;
+      }
+      while (dragAccumulator <= -DRAG_STEP_PX) {
+        window.lw5NebulaControl.move(-1);
+        dragAccumulator += DRAG_STEP_PX;
+      }
+      window.lw5NebulaControl.preview(window.lw5NebulaControl.step + (dragAccumulator / DRAG_STEP_PX));
+    }
+
+    function bindNebulaInteraction() {
+      if (!overlay || overlay.dataset.interactionBound === '1') return;
+      overlay.dataset.interactionBound = '1';
+      const isBackControl = (event) => event.target?.closest?.('.nebula-back, .nebula-hint, .local-connection-help');
+      const start = (event) => {
+        if (isBackControl(event) || !overlay.classList.contains('control-ready')) return;
+        pointerActive = true;
+        dragAccumulator = 0;
+        lastControlClientX = event.clientX;
+        overlay.classList.add('interacting');
+        updatePointerFromPoint(event.clientX, event.clientY, true);
+        try { overlay.setPointerCapture(event.pointerId); } catch (_) {}
+      };
+      const move = (event) => {
+        if (!overlay.classList.contains('control-ready')) return;
+        if (pointerActive) handleControlDrag(event.clientX);
+        updatePointerFromPoint(event.clientX, event.clientY, pointerActive);
+      };
+      const end = () => {
+        pointerActive = false;
+        window.lw5NebulaControl?.preview(window.lw5NebulaControl.step);
+        dragAccumulator = 0;
+        overlay.classList.remove('interacting');
+      };
+      overlay.addEventListener('pointerdown', start, { passive:true });
+      overlay.addEventListener('pointermove', move, { passive:true });
+      overlay.addEventListener('pointerup', end, { passive:true });
+      overlay.addEventListener('pointercancel', end, { passive:true });
+      overlay.addEventListener('pointerleave', end, { passive:true });
+      overlay.addEventListener('touchstart', (event) => {
+        if (isBackControl(event) || !overlay.classList.contains('control-ready')) return;
+        const touch = event.touches?.[0];
+        if (!touch) return;
+        pointerActive = true;
+        dragAccumulator = 0;
+        lastControlClientX = touch.clientX;
+        overlay.classList.add('interacting');
+        updatePointerFromPoint(touch.clientX, touch.clientY, true);
+      }, { passive:true });
+      overlay.addEventListener('touchmove', (event) => {
+        if (!overlay.classList.contains('control-ready')) return;
+        const touch = event.touches?.[0];
+        if (!touch) return;
+        if (pointerActive) handleControlDrag(touch.clientX);
+        updatePointerFromPoint(touch.clientX, touch.clientY, pointerActive);
+      }, { passive:true });
+      overlay.addEventListener('touchend', end, { passive:true });
+      overlay.addEventListener('touchcancel', end, { passive:true });
+    }
+
+    function updateInteractionPhysics() {
+      const follow = pointerActive ? .32 : .16;
+      pointerX += (targetPointerX - pointerX) * follow;
+      pointerY += (targetPointerY - pointerY) * follow;
+      dragBoost *= pointerActive ? .92 : .86;
+      spinBoost *= .93;
+    }
+
+    function makeFallbackParticles() {
+      fallbackParticles = Array.from({ length: 1400 }, () => {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos((Math.random() * 2) - 1);
+        const radius = .28 + Math.pow(Math.random(), .48) * 1.28;
+        const palette = Math.random();
+        return {
+          x: Math.sin(phi) * Math.cos(theta) * radius,
+          y: Math.cos(phi) * radius,
+          z: Math.sin(phi) * Math.sin(theta) * radius,
+          hue: palette < .50 ? 188 + Math.random() * 34 : (palette < .78 ? 42 + Math.random() * 18 : (palette < .92 ? 262 + Math.random() * 30 : 12 + Math.random() * 18)),
+          size: .65 + Math.random() * 2.15,
+          orbit: Math.random() * Math.PI * 2,
+        };
+      });
+    }
+
+    function initFallbackNebula() {
+      fallbackMode = true;
+      ctx2d = canvas.getContext('2d');
+      makeFallbackParticles();
+      resizeNebula();
+      bindNebulaInteraction();
+    }
+
+    function drawFallbackNebula(time = 0) {
+      if (!ctx2d) return;
+      const width = window.innerWidth || 1;
+      const height = window.innerHeight || 1;
+      ctx2d.clearRect(0, 0, width, height);
+      const progress = renderedProgress;
+      const energy = Math.pow(progress, .78);
+      const expansion = getExpansion();
+      const miniFactor = 1 - expansion;
+      const sunRect = getSunRect();
+      const fullCx = width / 2 + pointerX * 40;
+      const fullCy = height * .47 + pointerY * 32;
+      const cx = sunRect.centerX + (fullCx - sunRect.centerX) * expansion;
+      const cy = sunRect.centerY + (fullCy - sunRect.centerY) * expansion;
+      const miniScale = Math.max(18, sunRect.width * .42);
+      const fullScale = Math.min(width, height) * (.268 + energy * .008);
+      const scale = miniScale + (fullScale - miniScale) * expansion;
+      const ry = time * (.00054 + energy * .00052) + pointerX * .48 + spinBoost;
+      const rx = Math.sin(time * .00036) * .26 + pointerY * .34;
+      const sinX = Math.sin(rx);
+      const cosX = Math.cos(rx);
+      const glow = ctx2d.createRadialGradient(cx, cy, 0, cx, cy, scale * (1.28 + energy * .52));
+      glow.addColorStop(0, 'rgba(255,248,203,' + ((.01 + energy * .665 + flashEnergy * .18) * (1 - miniFactor * .42)) + ')');
+      glow.addColorStop(.28, 'rgba(255,192,90,' + (.004 + energy * .344) + ')');
+      glow.addColorStop(.54, 'rgba(87,218,255,' + (.09 + energy * .168) + ')');
+      glow.addColorStop(.78, 'rgba(173,104,255,' + (.07 + energy * .09) + ')');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx2d.fillStyle = glow;
+      ctx2d.fillRect(0, 0, width, height);
+      const sorted = fallbackParticles.map((p) => {
+        const localY = ry + Math.sin(time * (.0005 + dragBoost * .00024) + p.orbit) * (.12 + dragBoost * .08);
+        const sy = Math.sin(localY);
+        const cy2 = Math.cos(localY);
+        const x1 = p.x * cy2 - p.z * sy;
+        const z1 = p.x * sy + p.z * cy2;
+        const y1 = p.y * cosX - z1 * sinX;
+        const z2 = p.y * sinX + z1 * cosX;
+        const perspective = 1.95 / (2.78 + z2);
+        return { p, x: cx + x1 * scale * perspective, y: cy + y1 * scale * perspective, z: z2, perspective };
+      }).sort((a, b) => a.z - b.z);
+      const trailDirection = spinBoost < -.025 ? -1 : 1;
+      const miniParticleBoost = 1 + miniFactor * 1.18;
+      for (let index = 0; index < sorted.length; index += 1) {
+        const item = sorted[index];
+        const alpha = clamp(.09 + energy * .648 + item.z * (.05 + energy * .14) + dragBoost * .06 + miniFactor * .14, .06, .98);
+        const r = item.p.size * item.perspective * (.72 + energy * .38) * (1 + dragBoost * .12) * miniParticleBoost;
+        const lightness = 46 + energy * 33;
+        const targetHue = item.p.hue < 120 ? item.p.hue + 360 : item.p.hue;
+        const particleHue = (215 + (targetHue - 215) * Math.pow(energy, 1.25)) % 360;
+        if (index % 3 === 0 && energy + dragBoost > .08) {
+          const vx = item.x - cx;
+          const vy = item.y - cy;
+          const length = Math.max(1, Math.hypot(vx, vy));
+          const trail = (1 + energy * 11 + Math.abs(spinBoost) * 13 + flashEnergy * 7) * item.perspective * (1 + miniFactor * .65);
+          ctx2d.beginPath();
+          ctx2d.strokeStyle = 'hsla(' + particleHue + ', 96%, ' + lightness + '%, ' + (alpha * .42) + ')';
+          ctx2d.lineWidth = Math.max(.35, r * .42);
+          ctx2d.moveTo(item.x, item.y);
+          ctx2d.lineTo(item.x + (-vy / length) * trail * trailDirection, item.y + (vx / length) * trail * trailDirection);
+          ctx2d.stroke();
+        }
+        ctx2d.beginPath();
+        ctx2d.fillStyle = 'hsla(' + particleHue + ', 96%, ' + lightness + '%, ' + alpha + ')';
+        ctx2d.shadowColor = 'hsla(' + particleHue + ', 98%, ' + (lightness + 8) + '%, ' + (.18 + energy * .66) + ')';
+        ctx2d.shadowBlur = 1 + energy * 18 + flashEnergy * 8;
+        ctx2d.arc(item.x, item.y, r, 0, Math.PI * 2);
+        ctx2d.fill();
+      }
+      ctx2d.lineWidth = .7 + energy * .8;
+      for (let i = 0; i < 3; i += 1) {
+        ctx2d.save();
+        ctx2d.translate(cx, cy);
+        ctx2d.rotate(time * (.00045 + i * .00016 + dragBoost * .00018) * (i === 1 ? -1 : 1) + pointerX * .48);
+        ctx2d.scale(1, .26 + i * .08);
+        ctx2d.strokeStyle = i === 1 ? 'rgba(156,172,255,' + (.14 + energy * .38) + ')' : 'rgba(143,229,255,' + (.13 + energy * .325) + ')';
+        ctx2d.shadowColor = ctx2d.strokeStyle;
+        ctx2d.shadowBlur = 2 + energy * 18;
+        ctx2d.beginPath();
+        ctx2d.arc(0, 0, scale * (.92 + i * .16), 0, Math.PI * 2);
+        ctx2d.stroke();
+        ctx2d.restore();
+      }
+      const core = ctx2d.createRadialGradient(cx - scale * .04, cy - scale * .06, 0, cx, cy, scale * .24);
+      const miniCoreVisibility = 1 - miniFactor * .48;
+      core.addColorStop(0, 'rgba(' + Math.round(158 + energy * 97) + ',' + Math.round(208 + energy * 47) + ',255,' + ((.40 + energy * .60) * miniCoreVisibility) + ')');
+      core.addColorStop(.30, 'rgba(' + Math.round(71 + energy * 184) + ',' + Math.round(104 + energy * 141) + ',' + Math.round(171 + energy * 4) + ',' + ((.30 + energy * .625) * miniCoreVisibility) + ')');
+      core.addColorStop(.68, 'rgba(' + Math.round(52 + energy * 203) + ',' + Math.round(45 + energy * 121) + ',' + Math.round(118 - energy * 49) + ',' + ((.14 + energy * .415) * miniCoreVisibility) + ')');
+      core.addColorStop(1, 'rgba(70,164,255,0)');
+      ctx2d.fillStyle = core;
+      ctx2d.beginPath();
+      ctx2d.arc(cx, cy, scale * (.205 + Math.sin(time * .0045) * .008 + flashEnergy * .018), 0, Math.PI * 2);
+      ctx2d.fill();
+      if (flashEnergy > .02) {
+        const expanding = flashDirection > 0;
+        const pulseScale = expanding ? .40 + (1 - flashEnergy) * 1.85 : .44 + flashEnergy * 1.55;
+        ctx2d.strokeStyle = expanding ? 'rgba(255,246,188,' + (flashEnergy * .76) + ')' : 'rgba(112,205,255,' + (flashEnergy * .58) + ')';
+        ctx2d.lineWidth = 1 + flashEnergy * 1.4;
+        ctx2d.shadowColor = ctx2d.strokeStyle;
+        ctx2d.shadowBlur = 8 + flashEnergy * 28;
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, scale * pulseScale, 0, Math.PI * 2);
+        ctx2d.stroke();
+      }
+      ctx2d.shadowBlur = 0;
+    }
+
+
+    function getNebulaPixelRatio() {
+      if (!highQuality) return Math.min(window.devicePixelRatio || 1, 1);
+      const cap = (window.innerWidth || 0) > 720 ? 1.35 : 1.75;
+      return Math.min(window.devicePixelRatio || 1, cap);
+    }
+
+    function setRenderQuality(enabled) {
+      if (highQuality === enabled) return;
+      highQuality = enabled;
+      if (renderer) renderer.setPixelRatio(getNebulaPixelRatio());
+      resizeNebula();
+    }
+
+    function initNebula() {
+      if (renderer || fallbackMode || !canvas) return;
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+      } catch (error) {
+        initFallbackNebula();
+        return;
+      }
+      renderer.setPixelRatio(getNebulaPixelRatio());
+      renderer.setClearColor(0x000000, 0);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = .48;
+      if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(48, 1, .1, 100);
+      camera.position.z = 7.15;
+      nebulaVisuals = createNebulaVisuals(THREE);
+      group = nebulaVisuals.root;
+      overlay.classList.add('webgl-ready');
+      document.getElementById('sunPress')?.classList.add('nebula-live');
+      scene.add(group);
+      resizeNebula();
+      window.addEventListener('resize', resizeNebula);
+      bindNebulaInteraction();
+    }
+
+    function resizeNebula() {
+      const width = window.innerWidth || 1;
+      const height = window.innerHeight || 1;
+      if (fallbackMode && ctx2d) {
+        const dpr = getNebulaPixelRatio();
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return;
+      }
+      if (!renderer || !camera) return;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      // Leave room for the outer star trails on narrow phone screens.
+      camera.position.z = Math.max(7.15, 2.05 / (Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1) * .86));
+      camera.updateProjectionMatrix();
+    }
+
+    function animateNebula(time = 0) {
+      frame = requestAnimationFrame(animateNebula);
+      const expansion = getExpansion();
+      if (document.hidden || document.body.classList.contains('tool-active') || document.querySelector('dialog[open]')) return;
+      const miniIdle = expansion < .01 && !overlay?.classList.contains('expanding') && !overlay?.classList.contains('collapsing');
+      if (miniIdle && !document.body.classList.contains('nebula-active')) return;
+      updateInteractionPhysics();
+      const targetProgress = Math.max(0, Math.min(1, Number(window.__nebulaProgress || 0)));
+      renderedProgress += (targetProgress - renderedProgress) * (pointerActive ? .24 : .14);
+      if (Math.abs(targetProgress - renderedProgress) < .0005) renderedProgress = targetProgress;
+      const energy = Math.pow(renderedProgress, .78);
+      flashEnergy *= .885;
+      if (fallbackMode) {
+        drawFallbackNebula(time);
+        return;
+      }
+      const miniFactor = 1 - expansion;
+      const miniRotationBoost = 1 + miniFactor * 2.10;
+      group.rotation.y += ((.0048 + energy * .0042) * miniRotationBoost + spinBoost * .036) * (motion.matches ? .2 : 1);
+      group.rotation.x = Math.sin(time * .00042) * .24 + pointerY * .34 * expansion;
+      group.rotation.z = Math.cos(time * .00032) * .10 - pointerX * .34 * expansion + spinBoost * .52;
+      const viewportWidth = window.innerWidth || 1;
+      const viewportHeight = window.innerHeight || 1;
+      const sunRect = getSunRect();
+      const worldHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
+      const worldWidth = worldHeight * camera.aspect;
+      const miniX = ((sunRect.centerX / viewportWidth) - .5) * worldWidth;
+      const miniY = -((sunRect.centerY / viewportHeight) - .5) * worldHeight;
+      group.position.x = miniX * (1 - expansion) + pointerX * .18 * expansion;
+      group.position.y = miniY * (1 - expansion) - pointerY * .14 * expansion;
+      nebulaVisuals.update({
+        time, energy, drag:dragBoost, pulse:flashEnergy, direction:flashDirection,
+        mini:miniFactor, renderer, camera, height:window.innerHeight || 1,
+      });
+      const miniSceneScale = (sunRect.width / viewportHeight) * worldHeight / 3.5;
+      const sceneExpansionScale = miniSceneScale + (1 - miniSceneScale) * expansion;
+      const scale = (.98 + energy * .028 + Math.sin(time * .0022) * .009 + dragBoost * .012) * sceneExpansionScale;
+      group.scale.setScalar(scale);
+      const miniExposure = 1.12 + energy * .34 + flashEnergy * .18;
+      const fullExposure = .68 + energy * .74 + flashEnergy * .28;
+      renderer.toneMappingExposure = miniExposure + (fullExposure - miniExposure) * expansion;
+      renderer.render(scene, camera);
+    }
+
+    async function startNebula() {
+      if (!overlay || motion.matches || !document.body.classList.contains('nebula-active')) return;
+      if (!renderer && !fallbackMode) {
+        try {
+          loadModules ??= Promise.all([import('./vendor/three.module.min.js'), import('./vendor/nebula-visuals-v2.js')]);
+          const modules = await loadModules;
+          THREE = modules[0];
+          createNebulaVisuals = modules[1].createNebulaVisuals;
+        } catch {
+          loadModules = null;
+        }
+        if (motion.matches || !document.body.classList.contains('nebula-active')) return;
+        if (THREE) initNebula(); else if (!fallbackMode) initFallbackNebula();
+      }
+      if (renderer) overlay.classList.add('webgl-ready');
+      if (overlay.classList.contains('expanded')) setRenderQuality(true);
+      if (!document.hidden && !frame) animateNebula();
+    }
+
+    function stopNebula() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      overlay?.classList.remove('webgl-ready');
+      document.getElementById('sunPress')?.classList.remove('nebula-live');
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopNebula(); else startNebula(); });
+    motion.addEventListener('change', () => { if (motion.matches) stopNebula(); else startNebula(); });
+    bindNebulaInteraction();
+    if (document.body.classList.contains('nebula-active')) startNebula();
+    window.addEventListener('lw5-nebula-ignite', (event) => {
+      flashDirection = event.detail?.direction < 0 ? -1 : 1;
+      flashEnergy = 1;
+    });
+    window.addEventListener('lw5-nebula-prime-start', () => {
+      startNebula();
+      setRenderQuality(false);
+      flashDirection = -1;
+      flashEnergy = .82;
+      spinBoost = .62;
+    });
+    window.addEventListener('lw5-nebula-expand-start', () => {
+      flashDirection = 1;
+      flashEnergy = 1;
+      spinBoost = 1.08;
+    });
+    window.addEventListener('lw5-nebula-expanded', () => {
+      requestAnimationFrame(() => setRenderQuality(true));
+    });
+    window.addEventListener('lw5-nebula-collapse-start', () => {
+      pointerActive = false;
+      dragAccumulator = 0;
+      overlay?.classList.remove('interacting');
+      flashDirection = -1;
+      flashEnergy = .72;
+    });
+    window.addEventListener('lw5-nebula-collapse-complete', () => {
+      pointerX = 0;
+      pointerY = 0;
+      targetPointerX = 0;
+      targetPointerY = 0;
+      spinBoost = 0;
+      stopNebula();
+      setRenderQuality(false);
+    });
+  </script>
+</body>
+</html>

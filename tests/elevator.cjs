@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const origin = 'http://127.0.0.1:4186';
-const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.m4a':'audio/mp4', '.mp3':'audio/mpeg' };
+const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.webp':'image/webp', '.m4a':'audio/mp4', '.mp3':'audio/mpeg' };
 const ready = { protocol:1, mode:'simulation', canCall:true, supportsIdempotency:true, supportsResultLookup:true };
 let browser;
 test.before(async () => { browser = await chromium.launch({ headless:true, args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'] }); });
@@ -53,7 +53,7 @@ async function setup(options = {}) {
   if (options.init) await context.addInitScript(options.init);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(appOrigin + '/?visual-test=1', {waitUntil:'domcontentloaded'});
+  await page.goto(appOrigin + (options.classic ? '/classic.html' : '/') + '?visual-test=1', {waitUntil:'domcontentloaded'});
   await page.waitForFunction(() => !!window.LW5_ELEVATOR_CONFIG);
   return {context,page,requests,errors,handoffs,pings};
 }
@@ -183,7 +183,7 @@ test('disabled resident-panel channel reads diagnostics without treating a visib
 
 test('one hidden pocket badge tracks the unchanged artwork with a usable touch target', async () => {
   for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1365,height:900}]){
-    const s=await setup({disabled:true,viewport});
+    const s=await setup({classic:true,disabled:true,viewport});
     await s.page.locator('#elevatorLaunch').scrollIntoViewIfNeeded();
     const g=await s.page.evaluate(()=>{
       const button=document.querySelector('#elevatorLaunch'),b=button.getBoundingClientRect(),body=document.body.getBoundingClientRect(),card=document.querySelector('main.card').getBoundingClientRect();
@@ -326,7 +326,7 @@ test('dialog fits phone, landscape and desktop, traps focus and respects reduced
 });
 
 test('shipping preview is local, pausable and never invents a receipt or arrival', async () => {
-  const s = await setup({disabled:true,reducedMotion:'no-preference'});
+  const s = await setup({classic:true,disabled:true,reducedMotion:'no-preference'});
   await s.page.clock.install();
   await open(s.page); await state(s.page,'preview');
   await s.page.clock.fastForward(90000);
@@ -422,7 +422,7 @@ test('disconnecting during preflight cancels the original call intent even after
 
 
 test('ascent visibly animates, freezes when paused/reduced/closed and stays decorative',async()=>{
-  const s=await setup({disabled:true,reducedMotion:'no-preference'});
+  const s=await setup({classic:true,disabled:true,reducedMotion:'no-preference'});
   await open(s.page);await state(s.page,'preview');
   const pixels=()=>s.page.locator('#elevatorAscent').evaluate(c=>c.toDataURL());
   await s.page.waitForFunction(()=>document.querySelector('#elevatorAscent').dataset.renderMode==='running');
@@ -442,7 +442,7 @@ test('ascent visibly animates, freezes when paused/reduced/closed and stays deco
 });
 
 test('ascent honors OS reduced motion and caps the drawing resolution on dense screens',async()=>{
-  const s=await setup({disabled:true,reducedMotion:'reduce'});
+  const s=await setup({classic:true,disabled:true,reducedMotion:'reduce'});
   await open(s.page);await state(s.page,'preview');
   await s.page.waitForFunction(()=>document.querySelector('#elevatorAscent').dataset.renderMode==='reduced');
   const size=await s.page.locator('#elevatorAscent').evaluate(c=>({width:c.width,height:c.height,cssWidth:c.clientWidth,cssHeight:c.clientHeight}));
@@ -452,7 +452,7 @@ test('ascent honors OS reduced motion and caps the drawing resolution on dense s
 });
 
 test('cultivator preview unfolds wings, dashes and fades without becoming a call result',async()=>{
-  const s=await setup({disabled:true,reducedMotion:'no-preference'});
+  const s=await setup({classic:true,disabled:true,reducedMotion:'no-preference'});
   await s.page.clock.install();await open(s.page);await state(s.page,'preview');
   await s.page.clock.runFor(2200);assert.match(await s.page.locator('#elevatorPhase').innerText(),/风雷展翼/);
   const wings=await s.page.locator('#elevatorAscent').evaluate(c=>c.toDataURL());
@@ -475,7 +475,7 @@ test('cultivator preview unfolds wings, dashes and fades without becoming a call
 
 
 test('a missing light atlas falls back without breaking preview or calling a device',async()=>{
-  const s=await setup({disabled:true,noLightAtlas:true,reducedMotion:'no-preference'});
+  const s=await setup({classic:true,disabled:true,noLightAtlas:true,reducedMotion:'no-preference'});
   await open(s.page);await state(s.page,'preview');
   await s.page.waitForFunction(()=>document.querySelector('#elevatorAscent').dataset.renderMode==='running');
   assert.equal(await s.page.evaluate(()=>typeof window.LW5ParticleLight),'undefined');
@@ -488,7 +488,7 @@ test('a missing light atlas falls back without breaking preview or calling a dev
 
 
 test('scene depth preserves occlusion as a particle crosses behind and in front of a body',async()=>{
-  const s=await setup({disabled:true});
+  const s=await setup({classic:true,disabled:true});
   const colors=await s.page.evaluate(()=>{
     const c=document.createElement('canvas');c.width=c.height=8;const ctx=c.getContext('2d');
     const queue=new window.LW5DepthScene(8),result=[];
@@ -510,10 +510,23 @@ test('scene depth preserves occlusion as a particle crosses behind and in front 
 });
 
 test('missing depth compositor keeps the static visual fallback and preview safe',async()=>{
-  const s=await setup({disabled:true,noDepthScene:true,reducedMotion:'no-preference'});
+  const s=await setup({classic:true,disabled:true,noDepthScene:true,reducedMotion:'no-preference'});
   await open(s.page);await state(s.page,'preview');
   assert.equal(await s.page.locator('#elevatorAscent').getAttribute('data-render-mode'),'fallback');
   assert.equal(await s.page.locator('.ascent-rendered').count(),0);
   await s.page.locator('#elevatorPreviewToggle').click();await state(s.page,'preview_paused');
   assert.equal(s.requests.length,0);await finish(s);
+});
+
+test('felt lift stays at its destination label and never sends a request after a scripted click or network return', async () => {
+  const s = await setup({shipping:true,init:()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true})});
+  await s.page.locator('#elevatorLaunch').evaluate(node => node.click());
+  assert(await s.page.locator('#elevatorDialog').isHidden());
+  await open(s.page); await state(s.page,'preview');
+  assert(await s.page.locator('#elevatorDialog .felt-cabin').isVisible());
+  assert.equal(await s.page.locator('#elevatorAscent').count(),0);
+  assert.equal(await s.page.locator('#elevatorDialog .elevator-art strong').textContent(),'11 F');
+  assert.match(await s.page.locator('#elevatorDetail').innerText(),/不会呼叫/);
+  assert.equal(s.requests.length+s.handoffs.length+s.pings.length,0);
+  await finish(s);
 });

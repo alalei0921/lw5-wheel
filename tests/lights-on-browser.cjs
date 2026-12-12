@@ -198,19 +198,19 @@ test('manual fallback links reuse one ID, expire together, and never auto-run af
   } finally {await s.context.close();}
 });
 
-test('bulb stays aligned above the pill, avoids other launchers, and modal is usable on small screens',async()=>{
+test('bulb stays aligned with sleep mode, avoids other launchers, and modal is usable on small screens',async()=>{
   for(const viewport of [{width:320,height:568},{width:390,height:844},{width:1365,height:900}]) {
     const s=await setup({hold:true,viewport});
     try {
       await s.page.goto(s.base+'/?visual-test=1');
       await s.page.locator('#lightsOnLaunch').scrollIntoViewIfNeeded();
-      const boxes=await s.page.evaluate(()=>Object.fromEntries(['lightsOnLaunch','supplementLaunch','toolboxLaunch','elevatorLaunch'].map(id=>{
+      const boxes=await s.page.evaluate(()=>Object.fromEntries(['lightsOnLaunch','sleepLaunch','supplementLaunch','toolboxLaunch','elevatorLaunch'].map(id=>{
         const r=document.getElementById(id).getBoundingClientRect();return [id,{x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}];
       })));
-      const b=boxes.lightsOnLaunch,p=boxes.supplementLaunch;
-      assert.equal(b.width,p.width);assert.equal(b.height,p.height);
-      assert(Math.abs(b.x-p.x)<1);assert(Math.abs(p.y-b.bottom-12)<1);
-      for(const other of [p,boxes.toolboxLaunch,boxes.elevatorLaunch])assert(b.right<=other.x || b.x>=other.right || b.bottom<=other.y || b.y>=other.bottom);
+      const b=boxes.lightsOnLaunch,p=boxes.sleepLaunch;
+      assert(Math.abs(b.width-p.width)<0.1);assert.equal(b.height,p.height);
+      assert(Math.abs(b.y-p.y)<1);assert(p.x-b.right>=8);
+      for(const other of [p,boxes.supplementLaunch,boxes.toolboxLaunch,boxes.elevatorLaunch])assert(b.right<=other.x || b.x>=other.right || b.bottom<=other.y || b.y>=other.bottom);
       const geometry=await s.page.evaluate(()=>{
         const scroll=document.documentElement.scrollWidth;
         const added=[document.getElementById('lightsOnLaunch'),document.getElementById('lightsOnDialog')];

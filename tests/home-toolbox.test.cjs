@@ -16,8 +16,11 @@ test('four tools in one animated folder, original navigation and responsive dire
   assert(await box.isHidden());
   for(const x of ['#drawdownOpen','#dogCalendarLaunch','#lightsOnLaunch','#supplementLaunch','#elevatorLaunch','[data-tool=travel]','a[href*="hyperion"]','a[href*="aurora"]','a[href*="chione"]','a[href*="panel-mute"]']) assert(await p.locator(x).isVisible(),x);
   assert.equal(await p.locator('main [data-tool]').count(),1);
-  const a=await launch.boundingBox(), m=await p.locator('main').boundingBox();
-  assert(a.x+a.width<=m.x||a.y>=m.y+m.height||a.y+a.height<=m.y);
+  // Sample the three bounds in one animation frame, including during the entrance.
+  const [a,m,pill] = await p.evaluate(()=>['#toolboxLaunch','main','#supplementLaunch'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+  assert.equal(await p.locator('main #living #toolboxLaunch').count(),1);
+  assert(a.x>=m.x&&a.y>=m.y&&a.x+a.width<=m.x+m.width+1&&a.y+a.height<=m.y+m.height+1);
+  assert(pill.x+pill.width<=a.x+1&&Math.abs(pill.y-a.y)<1,'toolbox fits in its own slot beside supplements');
   await launch.click();
   assert.deepEqual(await box.locator('[data-tool]').evaluateAll(x=>x.map(e=>e.dataset.tool)),['wheel','stock','conflict','islands']);
   assert.equal(await launch.getAttribute('aria-expanded'),'true');

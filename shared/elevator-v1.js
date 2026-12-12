@@ -13,6 +13,7 @@
   const previewToggle = document.getElementById('elevatorPreviewToggle');
   const connection = document.getElementById('elevatorConnection');
   const reduceMotion = document.getElementById('elevatorReduceMotion');
+  const felt = document.body.classList.contains('felt-home');
   const config = window.LW5_ELEVATOR_CONFIG || {};
   const home = config.homeBridge === true && config.mode === 'real' ? window.LW5LocalControl : null;
   const homeLink = document.createElement('a');
@@ -39,9 +40,18 @@
     launch.style.top = y + 'px';
     launch.style.setProperty('--pocket-badge-size', Math.max(30, Math.min(70, 58 * scale * 1.02)) + 'px');
   }
-  positionPocket();
-  new ResizeObserver(positionPocket).observe(document.body);
-  window.addEventListener('resize', positionPocket, { passive: true });
+  if (felt) {
+    // 11F is a destination only. No floor telemetry exists on this bridge.
+    dialog.classList.add('felt-elevator');
+    sheet.querySelector('.elevator-eyebrow').textContent = '叫电梯';
+    const art = sheet.querySelector('.elevator-art');
+    art.innerHTML = '<i></i><i></i><i></i><strong>11 F</strong><img class="felt-cabin" src="./felt/lift.webp" alt="">';
+    art.append(mark);
+  } else {
+    positionPocket();
+    new ResizeObserver(positionPocket).observe(document.body);
+    window.addEventListener('resize', positionPocket, { passive: true });
+  }
   const simulation = config.mode === 'simulation';
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   let base = null;
@@ -106,6 +116,15 @@
     connection.textContent = preview ? (networkReturned ? '网络已恢复，当前仍为预览。需检查真实通道，再明确点击呼叫。' : copy[previewReason]?.[0] + '。' + (previewReason === 'panel_unverified' ? '中控在线仍不代表呼梯能力已验证。' : '真实呼梯需连接并验证住户通道。')) : '';
     if (preview && home) {
       connection.textContent = navigator.onLine === false ? '手机当前离线。' : '未连上家里的中控。如果已经连上家庭 Wi-Fi，可以手动打开。';
+      if (felt) {
+        const offline = navigator.onLine === false;
+        const supported = typeof crypto.randomUUID === 'function';
+        title.textContent = offline ? '请连接家庭 Wi-Fi' : !supported ? '请换用系统浏览器' : '还没连上中控';
+        detail.textContent = offline ? '手机当前离线，这次不会呼叫电梯。' : !supported ? '当前环境无法生成呼梯凭证，这次不会呼叫电梯。' : '本次没有发送指令。已连家庭 Wi-Fi 时，可直接进入中控呼叫。';
+        modeLabel.hidden = true;
+        connection.hidden = true;
+        homeLink.textContent = '直接叫电梯到 11 楼';
+      }
     }
     homeLink.hidden = !(preview && home && navigator.onLine !== false && typeof crypto.randomUUID === 'function');
     previewToggle.hidden = !preview;
@@ -113,6 +132,14 @@
     footnote.textContent = preview ? '连接恢复也不会自动呼叫 · 无真实设备请求' : simulation ? '仅供查看界面与反馈 · 未连接任何设备' : state === 'accepted' ? '请留意 11 楼的电梯状态' : ['unknown', 'handoff_unknown'].includes(state) ? '关闭或刷新页面都不会自动重发' : state === 'submitted' ? '请留意 11 楼的电梯状态' : '收到真实回执后才会确认受理';
     action.hidden = !(preview && base) && !['unknown', 'submitted', 'accepted', 'rejected', 'ready'].includes(state);
     action.disabled = busy;
+    if (felt && home) {
+      if (preview) {
+        previewToggle.textContent = state === 'preview_paused' ? '继续动画' : '暂停动画';
+        footnote.textContent = '恢复网络不会自动呼叫';
+      } else if (state === 'finding_home' || state === 'opening_home') {
+        footnote.textContent = '目标楼层 11 楼 · 无实时楼层数据';
+      }
+    }
     action.textContent = preview ? '检查真实呼梯连接' : state === 'ready' ? (simulation ? '模拟呼叫电梯' : '真实呼叫电梯') : state === 'unknown' ? '查询上次结果' : '再次呼叫';
     if (state === 'ready' && simulation) detail.textContent = '模拟通道已确认。下方按钮仅用于隔离测试，不连接真实电梯。';
     clearTimeout(cooldownTimer);

@@ -66,6 +66,7 @@ test('installed home keeps its offline update and opens the new calendar from it
   }, cacheName);
   await context.setOffline(true);
   await page.waitForFunction(() => !navigator.onLine);
+  await page.locator('#shortcuts').click();
   await page.locator('#updateBtn').click();
   assert.equal(await page.locator('#updateBtn').isEnabled(), true);
   assert.equal(await page.evaluate(name => caches.has(name),cacheName),true);

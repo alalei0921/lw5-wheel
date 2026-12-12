@@ -10,6 +10,21 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <title>Lw&5之家</title>
+  <script>
+  (() => {
+    try {
+      const url = new URL(location.href)
+      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html')) {
+        localStorage.removeItem('lw5.home.layout.v1')
+        url.searchParams.delete('home')
+        if (url.href !== location.href) history.replaceState(history.state, '', url)
+      } else if (localStorage.getItem('lw5.home.layout.v1') === 'classic') {
+        url.pathname = new URL('./classic.html', url).pathname
+        location.replace(url.href)
+      }
+    } catch {}
+  })()
+  </script>
   <style>
     *{box-sizing:border-box}
     html,body{height:100%}
@@ -875,12 +890,6 @@
     .wheel-fullscreen .tool-title{color:#c8e9ec;font-size:14px;font-weight:600;}
     .wheel-fullscreen .cute-close{padding:6px 12px;background:#142339;color:#d4eaf0;border-color:#739ca433;box-shadow:none;}
     .wheel-fullscreen .tool-iframe{display:block;flex:1;min-height:0;height:auto;background:#070e24;padding-bottom:env(safe-area-inset-bottom,0px);}
-    /* Keep the three right shortcuts clear of the card on short phones. */
-    @media(max-width:480px) and (max-height:740px){
-      body.home-page{padding-bottom:calc(240px + env(safe-area-inset-bottom))}
-      #drawdownOpen,#toolboxLaunch,#dogCalendarLaunch,#lightsOnLaunch,#supplementLaunch{position:absolute}
-    }
-    #toolboxLaunch{left:max(20px,env(safe-area-inset-left));right:auto;bottom:max(24px,env(safe-area-inset-bottom));z-index:20;background:linear-gradient(145deg,#fff3dc,#ffdcd7);border-color:#fff9}
     .toolbox-dialog{position:fixed;inset:0;margin:auto;width:min(356px,calc(100% - 36px));max-height:calc(100% - 28px);padding:20px;border:1px solid #fff9;border-radius:30px;color:#573829;background:linear-gradient(155deg,#fffcf8,#fff0e8);box-shadow:0 24px 80px #38253e5e;overflow:auto;overscroll-behavior:contain}
     .toolbox-dialog::backdrop{background:#31203365;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
     .toolbox-dialog[open]::backdrop{animation:toolbox-fade .24s ease both}
@@ -904,7 +913,7 @@
     #dogCalendarLaunch img{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid #fffaf4;box-sizing:border-box}
     #dogCalendarLaunch .dog-refresh-badge{position:absolute;right:-2px;top:-3px;min-width:20px;height:20px;padding:0 3px;border-radius:10px;background:#fffaf4;color:#79563f;border:1px solid #ead7c7;box-shadow:0 2px 5px #61442e22;font-size:16px;line-height:12px;pointer-events:none;box-sizing:border-box}
     #dogCalendarLaunch [hidden]{display:none!important}
-    body:has(dialog[open]) #dogCalendarLaunch{visibility:hidden}
+
   </style>
   <link rel="stylesheet" href="./shared/app-ui-v1.css" />
   <script defer src="./shared/app-ui-v1.js"></script>
@@ -916,19 +925,16 @@
   <link rel="stylesheet" href="./shared/lights-on-v1.css?ui=78" />
   <link rel="stylesheet" href="./shared/lights-on-universe.css" />
   <script defer src="./shared/lights-on-v1.js?ui=97"></script>
-  <link rel="stylesheet" href="./shared/elevator-v1.css" />
+  <link rel="stylesheet" href="./shared/elevator-v1.css?ui=98" />
   <script defer src="./shared/elevator-config-v1.js"></script>
-  <script defer src="./shared/elevator-v1.js"></script>
+  <script defer src="./shared/elevator-v1.js?ui=98"></script>
   <script defer src="./shared/particle-light-v1.js"></script>
   <script defer src="./shared/scene-depth-v1.js"></script>
-  <script defer src="./shared/elevator-ascent-v1.js"></script>
+  <link rel="stylesheet" href="./felt/home.css">
+  <script defer src="./felt/home.js"></script>
+  <script defer src="./felt/sleep.js"></script>
 </head>
-<body class="home-page">
-  <button class="elevator-launch" id="elevatorLaunch" type="button" aria-label="口袋里的电梯机关，叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog" title="叫电梯到 11 楼">
-    <span class="elevator-pocket-badge" aria-hidden="true">
-      <svg viewBox="0 0 96 64" focusable="false"><path d="M40 22C28 8 12 7 10 18L9 44C12 56 30 51 41 38M56 22C68 8 84 7 86 18L87 44C84 56 66 51 55 38" fill="#ffd69b" stroke="#b76643" stroke-width="4" stroke-linejoin="round"/><path d="M35 24L18 18M35 38L18 44M61 24L78 18M61 38L78 44" fill="none" stroke="#edac72" stroke-width="3" stroke-linecap="round"/><rect x="35" y="14" width="26" height="35" rx="9" fill="#fff0cc" stroke="#ad6447" stroke-width="3"/><path d="M41 38V27H55V38M48 27V39M41 22l3-3 3 3M50 19l3 3 3-3" fill="none" stroke="#b37450" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </span>
-  </button>
+<body class="home-page felt-home">
   <dialog class="elevator-dialog" id="elevatorDialog" aria-labelledby="elevatorTitle" aria-describedby="elevatorDetail">
     <div class="elevator-sheet" data-state="idle">
       <div class="elevator-top"><span class="elevator-eyebrow">LW&amp;5 · 回家的节奏</span><button class="elevator-close" id="elevatorClose" type="button" aria-label="关闭电梯窗口">×</button></div>
@@ -949,22 +955,15 @@
       <p class="elevator-footnote" id="elevatorFootnote">收到真实回执后才会确认受理</p>
     </div>
   </dialog>
-  <a class="supplement-launch" id="drawdownOpen" href="https://drawdown-observatory.alalei.chatgpt.site" target="_top" rel="noreferrer" referrerpolicy="no-referrer" aria-label="交易观察台" title="交易观察台" style="left:max(20px,env(safe-area-inset-left));right:auto;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 68px);z-index:20;text-decoration:none"><span aria-hidden="true">📈</span></a>
-  <button class="supplement-launch" id="toolboxLaunch" type="button" aria-label="打开工具箱" aria-haspopup="dialog" aria-controls="toolboxDialog" aria-expanded="false" title="工具箱">
-    <svg viewBox="0 0 40 40" width="36" height="36" fill="none" aria-hidden="true"><path d="M14 13V10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" stroke="#8a5145" stroke-width="2.6"/><rect x="5" y="13" width="30" height="22" rx="7" fill="#cf7d67"/><path d="M5 21a7 7 0 0 1 7-8h16a7 7 0 0 1 7 7v4H5z" fill="#edaa87"/><path d="M5 24h30" stroke="#9c5b51" stroke-opacity=".48"/><rect x="16.5" y="21" width="7" height="7.5" rx="2.5" fill="#fff2db"/><path d="M31 5v6m-3-3h6" stroke="#9b5d48" stroke-linecap="round" stroke-width="1.8"/></svg>
-  </button>
   <dialog id="toolboxDialog" class="toolbox-dialog" aria-labelledby="toolboxTitle">
     <div class="toolbox-head"><div><h2 id="toolboxTitle">工具箱</h2><p>四个熟悉的小工具</p></div><button id="toolboxClose" type="button" aria-label="关闭工具箱" autofocus>×</button></div>
     <div class="toolbox-grid">
-      <button class="toolbox-item peach" type="button" data-tool="wheel"><span aria-hidden="true">🍜</span><b>美食转盘</b></button>
-      <button class="toolbox-item mint" type="button" data-tool="stock"><span aria-hidden="true">📦</span><b>仓储管理</b></button>
-      <button class="toolbox-item rose" type="button" data-tool="conflict"><span aria-hidden="true">💕</span><b>分歧终端机</b></button>
-      <a class="toolbox-item aqua" id="islandsOpen" data-tool="islands" href="./islands/"><span aria-hidden="true">🏝️</span><b>海岛手记</b></a>
+      <button class="toolbox-item peach" type="button" data-tool="wheel"><img src="./felt/wheel.webp" alt="" loading="lazy"><b>美食转盘</b></button>
+      <button class="toolbox-item mint" type="button" data-tool="stock"><img src="./felt/stock.webp" alt="" loading="lazy"><b>仓储管理</b></button>
+      <button class="toolbox-item rose" type="button" data-tool="conflict"><img src="./felt/conflict.webp" alt="" loading="lazy"><b>分歧终端机</b></button>
+      <a class="toolbox-item aqua" id="islandsOpen" data-tool="islands" href="./islands/"><img src="./felt/islands.webp" alt="" loading="lazy"><b>海岛手记</b></a>
     </div>
   </dialog>
-  <button class="supplement-launch" id="supplementLaunch" type="button" aria-label="打开每日补剂打卡" aria-haspopup="dialog" aria-controls="supplementDialog" title="每日补剂打卡"><span aria-hidden="true">💊</span></button>
-  <a class="supplement-launch" id="dogCalendarLaunch" href="./dog-calendar/?v=87" aria-label="打开狗狗日历" title="狗狗日历"><span aria-hidden="true">🐶</span><img alt="" aria-hidden="true" hidden><span class="dog-refresh-badge" aria-hidden="true" hidden>…</span></a>
-  <button class="lights-on-launch" id="lightsOnLaunch" type="button" aria-label="一键开灯" aria-haspopup="dialog" aria-controls="lightsOnDialog" title="一键开灯"><span aria-hidden="true">💡</span></button>
   <dialog class="lights-on-dialog" id="lightsOnDialog" aria-labelledby="lightsOnTitle" aria-describedby="lightsOnDetail">
     <div class="lights-on-top">
       <span>LW5</span>
@@ -999,9 +998,6 @@
     </div>
     <div class="supplement-footer" id="supplementPrivacy">北京时间零点重置 · 仅保存在当前浏览器<br>不与其他设备同步；清除网站数据会移除记录。</div>
   </dialog>
-  <button class="sun-press" id="sunPress" type="button" aria-label="按下太阳，旋转星云控制灯光"></button>
-  <button class="music-btn" id="musicBtn" aria-label="背景音乐">🎵 音乐：开</button>
-  <button class="music-btn" id="updateBtn" aria-label="一键更新" style="right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 52px);">🧁 一键更新</button>
   <div class="home-toast" id="homeToast"></div>
   <div class="nebula-overlay" id="nebulaOverlay" aria-hidden="true">
     <canvas class="nebula-canvas" id="nebulaCanvas"></canvas>
@@ -1028,29 +1024,123 @@
     <source src="./bgm.mp3" type="audio/mpeg">
   </audio>
 
-  <main class="card">
-    <h1>Lw&5之家</h1>
-    <p class="sub">你们的小工具主站，慢慢长成一个可爱工具箱 ✨</p>
-
-    <section class="grid">
-      <button class="tool-btn wide" type="button" data-tool="travel" aria-label="打开旅行备忘录" style="background:linear-gradient(135deg,rgba(253,242,255,.66),rgba(224,242,254,.58))">
-        <span>去玩咯</span><span class="emoji" aria-hidden="true">🏝️</span>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M8 17V6c0-1 .35-1.6 1.6-1.85l9-1.65c.95-.17 1.4.6 1.4 1.25v11.5M8 9l12-2.3"/><g fill="currentColor" stroke-width="1.2"><ellipse cx="5.2" cy="17.6" rx="3.5" ry="2.8" transform="rotate(-22 5.2 17.6)"/><ellipse cx="17.2" cy="15.35" rx="3.5" ry="2.8" transform="rotate(-22 17.2 15.35)"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14A8.8 8.8 0 0 1 10 3.2 9 9 0 1 0 20.5 14Z"/><path d="M17.8 2.4v6m-3-3h6M14 10.5h.05"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v2M12 21v2M1 12h2M21 12h2M4.1 4.1l1.5 1.5m12.8 12.8 1.5 1.5m0-15.8-1.5 1.5M5.6 18.4l-1.5 1.5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.4" cy="12" r="2.15"/><circle cx="12" cy="12" r="2.15"/><circle cx="19.6" cy="12" r="2.15"/></g></symbol>
+    <symbol id="i-house" viewBox="0 0 24 24"><path d="m2.5 11 8.1-7.1q1.35-1.25 2.8 0l8.1 7.1M5 10v8.3Q5 21 7.5 21h9q2.5 0 2.5-2.7V10"/><path fill="currentColor" stroke-width=".9" d="M12 17.4c-6.6-3.45-2.7-7.3 0-4.6 2.7-2.7 6.6 1.15 0 4.6Z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M11.9 20.6C8.5 18.6 1.6 14.2 2 8.9c.4-5.6 6.5-7 10-2.55 3.55-4.45 9.6-3.05 10 2.55.45 5.3-6.45 9.7-10.1 11.7Z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5.5 6.3 6.5L9 18.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+    <symbol id="i-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.4"/><path d="M5 12C-9 26 29.5 9 21 6.7L18.3 7" stroke-width="1.9"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 19h18M3 14.8l6.3-6.2 4 3.4L21 4.9m-6.5.1 6.5-.1v6"/></symbol>
+    <symbol id="i-update" viewBox="0 0 24 24"><path d="M20.9 9.6A9 9 0 1 0 21 15M21 3.8V10h-6.2"/></symbol>
+  </defs>
+</svg>
+<main class="phone card">
+  <section class="scene" aria-label="小宝蛋的家">
+    <div class="land">
+      <img class="panorama day" id="skyImage" width="1402" height="1122" alt="两只小宝蛋在家门口的草地上" fetchpriority="high">
+      <img class="panorama kiss" src="./felt/kiss.webp" width="1402" height="1122" alt="">
+      <div class="fireflies" aria-hidden="true"></div>
+      <button class="sky" id="sunPress" data-go="orbit" aria-label="旋转星云控制灯光"><img src="./felt/sun.webp" alt=""><img class="moon" src="./felt/moon.webp" alt=""></button>
+      <button class="touch orange" data-pet="0" aria-label="摸摸橙色小宝蛋"></button>
+      <button class="touch bow" data-pet="1" aria-label="摸摸蝴蝶结小宝蛋"></button>
+      <button class="touch cottage" data-go="theme" aria-label="小屋切换昼夜"></button>
+      <div class="reply" role="status"></div>
+    </div>
+    <header>
+      <div class="brand">
+        <h1><span class="visually-hidden">Lw&amp;5之家</span>
+          <svg viewBox="0 0 258 60" aria-hidden="true" class="logo" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <defs>
+              <path id="letters" d="M12 15 10 43l17-1 M33 22l4.8 19 8-16.5L52 41l7-21 M110 11l-.5 26q0 8-8.5 4M98.5 22q-1.5 6-6 12M121 21l5 11 M151 13l-15 .1-1.5 13q14-6 16 4 1.6 12-16 10 M174 10l2 3 M163 19h23q-7 10-21 19M161 42q3-7 10-4 9 5 20 3"/>
+              <path id="home-char" d="M218 9l3 4 M202 21v-6h36v6 M209 22.5h22 M218 23q-6 4.8-15.5 6M217 25q10 8 6 17-1.7 3.5-8 1M218.7 29.8q-6 4-16 6.1M221 35.6q-7 5.6-18 7.2M225 31l11-6M226 31q4 9 13 12"/>
+              <path id="and" d="M86.5 40.4C76 33 65 22 72.5 18c6-3.1 12 4 4 8.7-16 9.3-7.7 18 1.5 12.7q5.5-3.2 7.3-10"/>
+              <path id="love" d="M242 13Q232 1 241 3l2 2q11-7 6 3Z"/>
+            </defs>
+            <g stroke="#fffdf1"><use href="#home-char" stroke-width="11"/><use href="#letters" stroke-width="13"/><use href="#and" stroke-width="11"/><use href="#love" stroke-width="6" fill="#fffdf1"/></g>
+            <use href="#letters" stroke="#633b2a" stroke-width="6.1"/>
+            <use href="#home-char" stroke="#633b2a" stroke-width="4.35"/>
+            <use href="#and" stroke="#ef735f" stroke-width="5.8"/>
+            <use href="#love" fill="#fa786b" stroke="#fa786b" stroke-width="1"/>
+          </svg>
+        </h1>
+        <button type="button" id="sceneTime" aria-label="查看时段布景"><time id="today"></time></button>
+      </div>
+      <nav class="top" aria-label="首页选项">
+        <button class="sky-btn" id="musicBtn" data-go="music" aria-label="播放背景音乐" aria-pressed="false"><svg class="i"><use href="#i-music"/></svg><i></i></button>
+        <button class="sky-btn" id="theme" type="button" aria-label="切换布景" aria-haspopup="dialog"><svg class="i"><use href="#i-moon"/></svg></button>
+        <a class="sky-btn classic-link" aria-label="切换到旧版" href="./classic.html">旧版</a>
+      </nav>
+    </header>
+  </section>
+  <div class="blanket">
+    <div class="quick">
+      <button class="quick-btn yellow" id="lightsOnLaunch" aria-haspopup="dialog" aria-controls="lightsOnDialog" aria-label="一键开灯">
+        <span><strong>一键开灯</strong><small id="lightNote">全屋 9 盏灯</small></span>
+        <img src="./felt/light.webp" alt="">
       </button>
-      <a class="tool-btn wide" href="./smart-home/hyperion.html" aria-label="打开高天之光 许珀里翁" style="background:linear-gradient(135deg,rgba(255,247,204,.62),rgba(220,252,231,.52))">
-        <span>高天之光 许珀里翁</span><span class="emoji">💡✨</span>
-      </a>
-      <a class="tool-btn wide" href="./smart-home/aurora.html" aria-label="打开黎明女神 欧若拉" style="background:linear-gradient(135deg,rgba(255,241,214,.62),rgba(223,247,255,.52))">
-        <span>黎明女神 欧若拉</span><span class="emoji">🌅🪟</span>
-      </a>
-      <a class="tool-btn wide" href="./smart-home/chione.html" aria-label="打开雪之宁芙 喀俄涅" style="background:linear-gradient(135deg,rgba(232,246,255,.62),rgba(210,232,252,.52))">
-        <span>雪之宁芙 喀俄涅</span><span class="emoji">❄️🌬️</span>
-      </a>
-      <a class="tool-btn wide" href="./smart-home/panel-mute.html" aria-label="打开中控静音设置" style="background:linear-gradient(135deg,rgba(242,234,255,.66),rgba(225,238,255,.58))">
-        <span>中控静音</span><span class="emoji" aria-hidden="true">🌙🔕</span>
-      </a>
+      <button class="quick-btn blue" id="sleepLaunch" aria-haspopup="dialog" aria-label="一键睡觉，只保留主卧射灯">
+        <span><strong>一键睡觉</strong><small>只留主卧射灯</small></span>
+        <img src="./felt/moon.webp" alt="">
+      </button>
+    </div>
+    <div class="fastbar">
+      <button id="elevatorLaunch" type="button" aria-label="叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog"><img src="./felt/lift.webp" alt="" loading="lazy">叫电梯 <small>11 楼</small></button>
+      <button id="shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcutSheet"><img src="./felt/heart.webp" alt="" loading="lazy">快捷方式<svg class="i"><use href="#i-next"/></svg></button>
+    </div>
+    <section class="group">
+      <div class="section-title">
+        <h2><svg class="i"><use href="#i-house"/></svg>智能家居</h2>
+        <button class="minor" id="startOrbit"><svg class="i"><use href="#i-orbit"/></svg>星云调光<svg class="i"><use href="#i-next"/></svg></button>
+      </div>
+      <div class="row" id="devices"><a href="./smart-home/hyperion.html" class="entry" data-go="lamp" aria-label="打开高天之光 许珀里翁"><img src="./felt/lamp.webp" alt="" loading="lazy"><span>灯光</span></a>
+<a href="./smart-home/aurora.html" class="entry" data-go="curtain" aria-label="打开黎明女神 欧若拉"><img src="./felt/curtain.webp" alt="" loading="lazy"><span>遮阳帘</span></a>
+<a href="./smart-home/chione.html" class="entry" data-go="air" aria-label="打开雪之宁芙 喀俄涅"><img src="./felt/air.webp" alt="" loading="lazy"><span>空调</span></a>
+<a href="./smart-home/panel-mute.html" class="entry" data-go="mute" aria-label="打开中控静音设置"><img src="./felt/mute.webp" alt="" loading="lazy"><span>中控静音</span></a></div>
     </section>
-
-  </main>
+    <div class="stitch"></div>
+    <section class="group">
+      <div class="section-title">
+        <h2><svg class="i"><use href="#i-heart"/></svg>生活日常</h2>
+        <a class="minor" id="drawdownOpen" target="_top" rel="noreferrer" referrerpolicy="no-referrer" href="https://drawdown-observatory.alalei.chatgpt.site"><svg class="i"><use href="#i-trend"/></svg>交易观察台<svg class="i"><use href="#i-next"/></svg></a>
+      </div>
+      <div class="row" id="living"><button type="button" class="entry" data-go="travel" data-tool="travel" aria-label="打开旅行备忘录"><img src="./felt/travel.webp" alt="" loading="lazy"><span>去玩咯</span></button>
+<a class="entry" id="dogCalendarLaunch" data-go="dog" href="./dog-calendar/?v=87" aria-label="打开狗狗日历"><span class="dog-default" aria-hidden="true"></span><img hidden alt=""><span class="dog-refresh-badge" aria-hidden="true" hidden>…</span><span>狗狗日历</span></a>
+<button type="button" class="entry" data-go="supplement" id="supplementLaunch" aria-label="打开每日补剂打卡" aria-haspopup="dialog" aria-controls="supplementDialog"><img src="./felt/supplement.webp" alt="" loading="lazy"><span>补剂打卡</span></button>
+<button type="button" class="entry" data-go="toolbox" id="toolboxLaunch" aria-label="打开工具箱" aria-haspopup="dialog" aria-controls="toolboxDialog" aria-expanded="false"><img src="./felt/toolbox.webp" alt="" loading="lazy"><span>工具箱</span></button></div>
+    </section>
+  </div>
+</main>
+<dialog id="shortcutSheet" class="felt-dialog" aria-labelledby="shortcutTitle">
+  <div class="felt-heading"><h2 id="shortcutTitle">快捷方式</h2><button class="felt-close" type="button" aria-label="关闭快捷方式">×</button></div>
+  <div class="felt-items"><button type="button" data-target="[data-go=lamp]"><img src="./felt/lamp.webp" alt="" loading="lazy">灯光</button>
+<button type="button" data-target="[data-go=curtain]"><img src="./felt/curtain.webp" alt="" loading="lazy">遮阳帘</button>
+<button type="button" data-target="[data-go=air]"><img src="./felt/air.webp" alt="" loading="lazy">空调</button>
+<button type="button" data-target="[data-go=mute]"><img src="./felt/mute.webp" alt="" loading="lazy">中控静音</button>
+<button type="button" data-target="[data-go=travel]"><img src="./felt/travel.webp" alt="" loading="lazy">去玩咯</button>
+<button type="button" data-target="#dogCalendarLaunch"><img src="./felt/dog.webp" alt="" loading="lazy">狗狗日历</button>
+<button type="button" data-target="#supplementLaunch"><img src="./felt/supplement.webp" alt="" loading="lazy">补剂打卡</button>
+<button type="button" data-target="#drawdownOpen"><img src="./felt/market.webp" alt="" loading="lazy">交易观察台</button>
+<button type="button" data-target="[data-tool=wheel]"><img src="./felt/wheel.webp" alt="" loading="lazy">美食转盘</button>
+<button type="button" data-target="[data-tool=stock]"><img src="./felt/stock.webp" alt="" loading="lazy">仓储管理</button>
+<button type="button" data-target="[data-tool=conflict]"><img src="./felt/conflict.webp" alt="" loading="lazy">分歧终端机</button>
+<button type="button" data-target="[data-tool=islands]"><img src="./felt/islands.webp" alt="" loading="lazy">海岛手记</button></div>
+  <div class="shortcut-links">
+    <button type="button" data-target="#sunPress">旋转星云</button>
+    <a href="./smart-home/lights-demo.html">黑洞动画</a>
+    <button type="button" id="updateBtn" aria-label="一键更新">一键更新</button>
+  </div>
+</dialog>
+<dialog id="timeSheet" class="felt-dialog" aria-labelledby="timeHeading">
+  <div class="felt-heading"><h2 id="timeHeading">小宝蛋的一天</h2><button class="felt-close" type="button" aria-label="关闭时段选择">×</button></div>
+  <div class="times"><button type="button" data-scene="spring"><img src="./felt/spring.webp" alt="" loading="lazy">清晨</button><button type="button" data-scene="noon"><img src="./felt/noon.webp" alt="" loading="lazy">午间</button><button type="button" data-scene="evening"><img src="./felt/evening.webp" alt="" loading="lazy">傍晚</button><button type="button" data-scene="night"><img src="./felt/night.webp" alt="" loading="lazy">深夜</button></div>
+  <button class="auto-time" type="button" data-scene="auto">跟随北京时间</button>
+  <p id="sourceTime"></p>
+</dialog>
 
   <div class="tool-overlay" id="toolOverlay" aria-hidden="true">
     <div class="backdrop" id="toolBackdrop"></div>
@@ -1596,7 +1686,9 @@
       let playAttempt = 0;
 
       function syncBtn(){
-        btn.textContent = on === '1' ? '🎵 音乐：开' : '🔇 音乐：关';
+        const playing = on === '1' && !bgm.paused;
+        btn.setAttribute('aria-pressed', String(playing));
+        btn.setAttribute('aria-label', playing ? '暂停背景音乐' : '播放背景音乐');
       }
 
       async function tryPlay(){
@@ -1607,7 +1699,7 @@
           await bgm.play();
           if (attempt === playAttempt) syncBtn();
         } catch (e) {
-          if (attempt === playAttempt && on === '1') btn.textContent = '🎵 点我开音乐';
+          if (attempt === playAttempt && on === '1') syncBtn();
         }
       }
 
@@ -1623,6 +1715,8 @@
         }
       });
 
+      bgm.addEventListener('playing', syncBtn);
+      bgm.addEventListener('pause', syncBtn);
       syncBtn();
       // 尝试自动播放；失败的话用户点按钮即可
       tryPlay();

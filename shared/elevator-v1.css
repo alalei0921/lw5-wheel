@@ -56,3 +56,33 @@ body.tool-active .elevator-launch,body.nebula-active .elevator-launch{visibility
 @media(max-height:700px){.elevator-art{height:215px;margin:6px 0 12px}.elevator-sheet{padding:10px 20px 13px}.elevator-track{margin-top:12px}.elevator-copy h2{font-size:21px}}
 .elevator-sheet[data-reduced-motion="true"] *,.elevator-sheet[data-reduced-motion="true"] *::before,.elevator-sheet[data-reduced-motion="true"] *::after{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){.elevator-dialog,.elevator-dialog *,.elevator-dialog *::before,.elevator-dialog *::after{animation:none!important;transition:none!important}.elevator-track span{width:100%;background:#969ec960}}
+
+/* Wool lift. The only floor label is the fixed destination, never a simulated position. */
+.felt-elevator.elevator-dialog{box-sizing:border-box;width:min(394px,calc(100vw - 24px));max-height:calc(100svh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));color:#533a2c;border:1px solid #fffdf8;background:#fffaf0;box-shadow:0 24px 62px #533e2f33}
+.felt-elevator .elevator-sheet{padding:16px 20px 18px;background:#fffaf0}
+.felt-elevator .elevator-top{min-height:44px;margin:0}
+.felt-elevator .elevator-eyebrow{font-size:20px;letter-spacing:.04em;color:#543c31;font-weight:750}
+.felt-elevator .elevator-close{color:#614435;background:#f7ebd8;width:38px;height:38px;font:500 25px/1 system-ui}
+.felt-elevator .elevator-art{height:clamp(161px,26svh,244px);background:linear-gradient(165deg,#9cd8f6,#ebf8ff);color:#365985;border:1px solid #a7d4ea;box-shadow:none;margin:14px 0 18px;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center}
+.felt-elevator .elevator-art::after{box-shadow:none;border:1px dashed #7db6d099;inset:6px;border-radius:18px}
+.felt-elevator .elevator-art strong{line-height:1;font-weight:780;font-size:clamp(32px,5.2svh,44px);letter-spacing:-.03em;position:relative;z-index:1;font-family:ui-rounded,system-ui,sans-serif;text-shadow:0 1px 1px white}
+.felt-elevator .felt-cabin{width:auto;height:48%;max-height:102px;position:relative;z-index:1;filter:drop-shadow(0 7px 6px #5579a556)}
+.felt-elevator .elevator-art i{position:absolute;top:20%;left:-4%;width:74px;height:22px;background:#fffffff0;border-radius:24px;animation:felt-lift-cloud 4.8s linear infinite}
+.felt-elevator .elevator-art i::before,.felt-elevator .elevator-art i::after{content:"";position:absolute;background:#fff;left:10px;bottom:3px;border-radius:50%;width:32px;height:32px}
+.felt-elevator .elevator-art i::after{left:33px;width:26px;height:26px}
+.felt-elevator .elevator-art i:nth-child(2){left:auto;right:-5%;top:66%;animation-delay:-2.2s}
+.felt-elevator .elevator-art i:nth-child(3){left:15%;top:88%;animation-delay:-4.1s;scale:.72}
+.felt-elevator .elevator-sheet:is([data-state="checking"],[data-state="calling"],[data-state="finding_home"],[data-state="opening_home"]) .elevator-art i{animation-duration:2.8s}
+.felt-elevator .elevator-sheet:is([data-state="submitted"],[data-state="preview_paused"],[data-state="unknown"],[data-state="accepted"],[data-state="rejected"]) .elevator-art i{animation-play-state:paused}
+@keyframes felt-lift-cloud{from{transform:translateY(0);top:-16%}to{transform:translateY(100%);top:120%}}
+.felt-elevator .elevator-copy :is(h1,h2){font-size:21px;margin:10px 0 6px;font-weight:740;letter-spacing:.02em;color:#543c31}
+.felt-elevator .elevator-copy p{font-size:14px;line-height:1.6;min-height:0;color:#755f4f}
+.felt-elevator .elevator-track{display:none}
+.felt-elevator .elevator-action{display:block;box-sizing:border-box;color:#fffaf0;background:#bc5337;border-color:#ba5135;font-size:15px;min-height:46px;border-radius:16px;margin:15px 0 2px;box-shadow:0 3px 0 #a8452f;padding:12px}
+.felt-elevator .elevator-sheet{display:flex;flex-direction:column}
+.felt-elevator .elevator-preview-control{background:none;color:#765c47;border-color:#e9d5bc;box-shadow:none;order:2;font-size:13px;min-height:40px;margin-top:12px;padding:9px 12px}
+.felt-elevator .elevator-motion,.felt-elevator .elevator-footnote{order:3;color:#7e674f;font-size:12px}
+.felt-elevator .elevator-footnote{margin:4px 0 0}
+.felt-elevator .elevator-result-mark{right:21px;bottom:21px;border:2px solid #fff;background:#fff9e9}
+.felt-elevator .elevator-motion input{accent-color:#bf6447}
+@media(max-height:680px){.felt-elevator .elevator-sheet{padding:12px 16px}.felt-elevator .elevator-art{margin:9px 0;height:145px}.felt-elevator .elevator-copy :is(h1,h2){font-size:19px;margin-top:5px}}

@@ -1,0 +1,174 @@
+// Route even the loopback URL to static fixtures. Never start a device service.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const base = 'http://127.0.0.1:4175/lw5-wheel/';
+const layout = 'lw5.home.layout.v1';
+const mime = {
+  '.js': 'text/javascript', '.html':'text/html', '.css':'text/css', '.txt':'text/plain',
+  '.webp':'image/webp', '.jpg':'image/jpeg', '.png':'image/png', '.svg':'image/svg+xml',
+  '.woff2':'font/woff2', '.m4a':'audio/mp4', '.mp3':'audio/mpeg'
+};
+let browser;
+test.before(async () => { browser = await chromium.launch(); });
+test.after(async () => { await browser?.close(); });
+
+async function scenario(run, {deviceTime, serverTime, age=0} = {}) {
+  const context = await browser.newContext({
+    viewport:{width:390, height:844}, hasTouch:true, isMobile:true, timezoneId:'Asia/Shanghai',
+    reducedMotion:'reduce', serviceWorkers:'block'
+  });
+  context.setDefaultTimeout(6000);
+  const forbidden = [], errors = [];
+  await context.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (request.method() !== 'GET' || !url.href.startsWith(base) || url.pathname.includes('/api/')) {
+      forbidden.push(request.method() + ' ' + url.pathname);
+      return route.abort();
+    }
+    const rel = url.pathname.slice(new URL(base).pathname.length);
+    const file = path.resolve(root, rel || '.', !rel || rel.endsWith('/') ? 'index.html' : '');
+    if (!file.startsWith(root + path.sep)) return route.abort();
+    try {
+      let body = await fs.readFile(file);
+      // Resolve GitHub Pages' checked-in Jekyll include for the direct-entry URL.
+      if (rel === 'felt.html' && body.toString().includes('{% include_relative index.html %}')) {
+        body = await fs.readFile(path.join(root,'index.html'));
+      }
+      const headers = rel==='felt/time.txt' && serverTime ? {date:new Date(serverTime).toUTCString(),age:String(age)} : {};
+      return route.fulfill({status:200,headers,contentType:mime[path.extname(file)] || 'application/octet-stream',body});
+    } catch {
+      return route.fulfill({status:404,body:'Missing local fixture'});
+    }
+  });
+  const p = await context.newPage();
+  if (deviceTime) await p.clock.setFixedTime(new Date(deviceTime));
+  p.on('pageerror', e => errors.push(e.message));
+  try {
+    await p.goto(base);
+    await run(p);
+    assert.deepEqual(forbidden, []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+test('default felt home and shortcut sheet resolve to the existing controls and scenes', () => scenario(async p => {
+  assert.equal((await p.locator('h1').textContent()).trim(), 'Lw&5之家');
+  for (const id of ['lightsOnLaunch','sleepLaunch','elevatorLaunch','shortcuts','sunPress','theme']) {
+    assert(await p.locator('#'+id).isVisible(), id);
+  }
+  const opener = p.locator('#shortcuts'), sheet = p.locator('#shortcutSheet');
+  assert(await sheet.isHidden());
+  await opener.click();
+  assert(await sheet.isVisible());
+  assert.equal(await sheet.locator('#updateBtn').count(),1);
+  assert.equal(await sheet.locator('a[href="./smart-home/lights-demo.html"]').count(),1);
+  const targets = await sheet.locator('[data-target]').evaluateAll(items => items.map(item => {
+    const controls = document.querySelectorAll(item.dataset.target);
+    return [item.dataset.target,controls.length];
+  }));
+  for (const selector of ['[data-go=lamp]','[data-go=curtain]','[data-go=air]','[data-go=mute]',
+    '[data-go=travel]','#dogCalendarLaunch','#supplementLaunch','#drawdownOpen',
+    '[data-tool=wheel]','[data-tool=stock]','[data-tool=conflict]','[data-tool=islands]','#sunPress']) {
+    assert.deepEqual(targets.filter(([target]) => target===selector), [[selector,1]], selector);
+  }
+  await p.keyboard.press('Escape');
+  await sheet.waitFor({state:'hidden'});
+  assert(await opener.evaluate(el => el===document.activeElement));
+  await opener.click();
+  await sheet.locator('[data-target="#supplementLaunch"]').click();
+  await sheet.waitFor({state:'hidden'});
+  assert(await p.locator('#supplementDialog').isVisible());
+  await p.locator('#supplementClose').click();
+  await opener.click();
+  await sheet.locator('[data-target="[data-tool=conflict]"]').click();
+  await p.waitForURL(base+'#conflict');
+  assert(await sheet.isHidden());
+  assert(await p.locator('#toolOverlay.show').isVisible());
+  await p.locator('#toolClose').click();
+  await p.waitForURL(base);
+  // The original visual-test route turns off local discovery and device commands.
+  await p.goto(base+'?visual-test=1');
+  await opener.click();
+  await sheet.locator('[data-target="#sunPress"]').click();
+  await sheet.waitFor({state:'hidden'});
+  await p.locator('#nebulaOverlay.expanded').waitFor();
+  await p.locator('#nebulaBack').click();
+  await p.locator('#nebulaOverlay[aria-hidden="true"]').waitFor({ state:'attached' });
+}));
+
+test('classic selection persists across visits and both routes return to the felt home without resetting data',()=>scenario(async p=>{
+  await p.evaluate(()=>localStorage.setItem('test.unrelated', 'unchanged'));
+  await p.locator('.classic-link').click();
+  await p.waitForURL(base+'classic.html');
+  const preference = () => p.evaluate(k => localStorage.getItem(k), layout);
+  assert.equal(await preference(),'classic');
+  await p.goto(base);
+  await p.waitForURL(base+'classic.html');
+  assert(await p.locator('#returnToFelt').isVisible());
+  assert.equal(await p.locator('main a[href*="dog-calendar"]').count(), 0);
+  assert.equal(await p.locator('a[href*="dog-calendar"]').count(), 1);
+  for (const [width,height] of [[320,568],[360,640],[390,844],[430,932],[844,390],[1440,900]]) {
+    await p.setViewportSize({width,height});
+    const [dog,bulb,pill,box,card] = await p.evaluate(() => ['#dogCalendarLaunch','#lightsOnLaunch',
+      '#supplementLaunch','#toolboxLaunch','main'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+    assert.equal(dog.width,56); assert.equal(dog.height,56);
+    assert.equal(dog.left,bulb.left);
+    assert.equal(bulb.top-dog.bottom,12);
+    assert.equal(pill.top-bulb.bottom,12);
+    assert(box.right<=card.left||box.top>=card.bottom||box.bottom<=card.top);
+  }
+  await p.setViewportSize({width:390,height:844});
+  await p.locator('#returnToFelt').click();
+  await p.locator('body.felt-home').waitFor();
+  assert.equal(await preference(),null);
+  await p.reload();
+  assert(await p.locator('#shortcuts').isVisible());
+  await p.goto(base+'classic.html');
+  assert.equal(await preference(),'classic');
+  await p.goto(base+'felt.html');
+  assert(await p.locator('#shortcuts').isVisible());
+  assert.equal(await preference(),null);
+  assert.equal(await p.evaluate(()=>localStorage.getItem('test.unrelated')), 'unchanged');
+}));
+
+test('the scene selector displays all four local panoramas and returns to Beijing time',()=>scenario(async p=>{
+  const scene = async name => p.waitForFunction(name => {
+    const image=document.querySelector('#skyImage');
+    return image.complete && image.naturalWidth>0 && new URL(image.src).pathname.endsWith('/felt/'+name+'.webp');
+  },name);
+  await scene('noon');
+  for (const name of ['evening','night','noon','spring','auto']) {
+    await p.locator('#theme').click();
+    await p.locator('#timeSheet [data-scene="'+name+'"]').click();
+    await p.locator('#timeSheet').waitFor({state:'hidden'});
+    await scene(name==='auto'?'noon':name);
+  }
+}, {deviceTime:'2026-12-12T04:00:00Z'}));
+
+test('server clock corrects a wrong phone clock and changes scenes on resume; stale samples are ignored', async()=>{
+  const offset = {deviceTime:'2026-12-12T00:00:00Z',serverTime:'2026-12-12T08:59:00Z'};
+  await scenario(async p=>{
+    const verify = async (stamp, name) => {
+      await p.waitForFunction(([stamp, name]) => {
+        const image = document.querySelector('#skyImage');
+        return document.querySelector('#today').textContent.includes(stamp) &&
+          image.complete && image.naturalWidth > 0 && image.src.endsWith('/felt/'+name+'.webp');
+      }, [stamp,name]);
+    };
+    await verify('16:59','noon');
+    await p.clock.setFixedTime(new Date('2026-12-12T00:02:00Z'));
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await verify('17:01','evening');
+  },offset);
+  await scenario(async p=>{
+    assert.match(await p.locator('#today').textContent(),/08:00/);
+    assert.match(await p.locator('#skyImage').getAttribute('src'),/spring\.webp$/);
+  },{...offset,age:300});
+});

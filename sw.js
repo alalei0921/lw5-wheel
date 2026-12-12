@@ -1,8 +1,36 @@
-const CACHE = 'lw5-home-v97-tools';
+const CACHE = 'lw5-home-v98-felt';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
   './index.html',
+  './classic.html',
+  './felt/home.js',
+  './felt/home.css',
+  './felt/sleep.js',
+  './felt/air.webp',
+  './felt/conflict.webp',
+  './felt/curtain.webp',
+  './felt/daisy.webp',
+  './felt/dog.webp',
+  './felt/evening.webp',
+  './felt/heart.webp',
+  './felt/islands.webp',
+  './felt/kiss.webp',
+  './felt/lamp.webp',
+  './felt/lift.webp',
+  './felt/light.webp',
+  './felt/market.webp',
+  './felt/moon.webp',
+  './felt/mute.webp',
+  './felt/night.webp',
+  './felt/noon.webp',
+  './felt/spring.webp',
+  './felt/stock.webp',
+  './felt/sun.webp',
+  './felt/supplement.webp',
+  './felt/toolbox.webp',
+  './felt/travel.webp',
+  './felt/wheel.webp',
   './manifest.webmanifest',
   './supplements/setup.html',
   './home-bg.jpg',
@@ -19,6 +47,8 @@ const ASSETS = [
   './shared/lights-on-universe.js?scene=95',
   './shared/lights-on-universe.css',
   './shared/elevator-v1.css',
+  './shared/elevator-v1.css?ui=98',
+  './shared/elevator-v1.js?ui=98',
   './shared/elevator-v1.js',
   './shared/elevator-ascent-v1.js',
   './shared/particle-light-v1.js',
@@ -140,6 +170,8 @@ self.addEventListener('fetch', (event) => {
   // All three scenes ship identical Three.js modules. Share one offline copy;
   // the manifest regression checks that their contents stay interchangeable.
   const relative = key.pathname.slice(scope.pathname.length);
+  if (relative === 'felt/time.txt') return;
+  if (relative === 'felt.html') key.pathname = new URL('index.html',scope).pathname;
   const sharedThree = relative.match(/^(?:wheel|islands)\/vendor\/(three\.(?:module|core)\.min\.js)$/);
   if (sharedThree) key.pathname = new URL('vendor/' + sharedThree[1], scope).pathname;
   const navigation = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');

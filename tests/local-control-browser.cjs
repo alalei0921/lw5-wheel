@@ -114,8 +114,8 @@ test('home failure offers usable help; repeated resume events do not navigate aw
   try {
     await s.page.goto(s.base+'/');await s.page.locator('#sunPress').click();
     await s.page.waitForFunction(()=>document.querySelector('#nebulaHint').textContent.includes('自动连接未确认'),{},{timeout:7000});
-    await s.page.locator('.local-connection-help summary').click();
-    assert(await s.page.locator('.local-connection-help a').nth(1).isVisible());
+    await s.page.locator('#nebulaOverlay .local-connection-help summary').click();
+    assert(await s.page.locator('#nebulaOverlay .local-connection-help a').nth(1).isVisible());
     assert(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await s.page.evaluate(()=>{dispatchEvent(new Event('pageshow'));dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));});
     assert.equal(await s.page.locator('#nebulaHint').getAttribute('aria-disabled'),'false');
@@ -125,7 +125,7 @@ test('home failure offers usable help; repeated resume events do not navigate aw
       await fs.mkdir(process.env.SCREENSHOT_DIR,{recursive:true});
       await s.page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'home-connection-help-320.png')});
     }
-    await s.page.locator('.local-connection-help a').nth(1).click();
+    await s.page.locator('#nebulaOverlay .local-connection-help a').nth(1).click();
     await s.page.waitForURL('http://192.168.1.136:8788/sun-mode**');
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
