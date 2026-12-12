@@ -55,7 +55,7 @@ export function bindIslandGestures(canvas, callbacks) {
     emit('onStart'); // Discard orbit inertia before measuring pinch zoom.
     const [a, b] = [...pointers.values()];
     pinchDistance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-    const zoom = emit('onPinchStart');
+    const zoom = emit('onPinchStart',(a.x+b.x)/2,(a.y+b.y)/2);
     pinchZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     setMode('pinch');
   }
@@ -126,7 +126,7 @@ export function bindIslandGestures(canvas, callbacks) {
       const [a, b] = [...pointers.values()];
       if (a && b) {
         const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-        emit('onPinch', pinchZoom * pinchDistance / distance);
+        emit('onPinch', pinchZoom * pinchDistance / distance,(a.x+b.x)/2,(a.y+b.y)/2);
       }
     } else if (mode === 'pending' && pointer.maxTravel > MOVE_TOLERANCE) {
       clearHold();

@@ -5,5 +5,5 @@ export const ISLAND_LAYOUT = Object.freeze({
   table: Object.freeze({x:.84,z:.15,y:.614}),
   // Keep these spaces unoccupied; their future objects/score rules are undefined.
   shorelineAccess: Object.freeze({xMin:-1.62,xMax:-.63,zMin:.50,zMax:1.15}),
-  openSea: Object.freeze({outerHalfExtent:2.65,innerAvoidRadius:1.68}),
+  openSea: Object.freeze({outerHalfExtent:3.25,innerAvoidRadius:1.94}),
 });

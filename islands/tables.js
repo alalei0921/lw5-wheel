@@ -19,6 +19,101 @@ const LEVELS = [
 ];
 const vector = a => new T.Vector3(...a);
 
+// A single texture for the active serving surface. Geometry, food clearance
+// and persistent anchor positions are independent of the finish.
+function tabletopFinish(stars,w,d) {
+  if(typeof document==='undefined')return null;
+  const cv=document.createElement('canvas');cv.width=384;cv.height=288;
+  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  let seed=131+stars*200;const rng=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+  const wood=stars===1.5||stars===2||stars===3.5||stars===4.5;
+  ctx.fillStyle=wood?'#f7ebdf':stars===4?'#effbfa':'#fbfaf9';ctx.fillRect(0,0,W,H);
+  for(let j=0;j<1300;j++){
+   ctx.fillStyle=rng()>.4?'rgba(103,73,39,.09)':'rgba(255,255,240,.28)';
+   ctx.fillRect(rng()*W,rng()*H,.5+rng()*1.3,.5+rng()*1.2);
+  }
+  if(wood){
+   // Grain follows the continuous cut, including the edges of separate boards.
+   for(let j=0;j<124;j++){
+    const y=rng()*H,k=rng()*6.28;
+    ctx.strokeStyle=j%2?'#93572431':'#fff3cf77';ctx.lineWidth=.32+rng()*1.3;
+    ctx.beginPath();
+    for(let x=-2;x<W+4;x+=5){
+     const sy=y+Math.sin(x*.024+k)*2.8+Math.sin(x*.09+k)*.45;
+     ctx.lineTo(x,sy+12*Math.exp(-((x-130)**2/2900+(y-84)**2/830)));
+    }
+    ctx.stroke();
+   }
+  }else if(stars!==4){
+   // Split calcite seams use several passes at different widths. No decal
+   // planes, so the grazing view cannot flash against the stone.
+   for(let j=0;j<10;j++){
+    const path=new Path2D(),start=H*rng()*1.9-18,sign=j%5===1?1:-1;
+    let wobble=0;
+    for(let x=-2;x<W+4;x+=2){
+     wobble=.86*wobble+(rng()-.5)*3;
+     const y=start+x*sign*.52+Math.sin(x*.048+j)*4+Math.sin(x*.011+j)*18+wobble;
+     path.lineTo(x,y);
+    }
+    for(const [width,alpha] of [[16,.045],[6,.08],[1.25,.27]]){
+     ctx.strokeStyle='rgba(113,124,126,'+alpha+')';ctx.lineWidth=width;ctx.stroke(path);
+    }
+   }
+  }
+  // Inlaid fine borders below the lacquer, with a constant inset in world units.
+  if(stars>=4){
+   ctx.save();ctx.scale(W/w,H/d);
+   const radius=stars===5?.17:stars===4?.15:.053;
+   const tint=stars===4?'#448d96':stars===4.5?'#996442':'#b28c49';
+   ctx.strokeStyle=tint;
+   for(const inset of [.014,.022]){
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(inset,inset,w-2*inset,d-2*inset,radius-inset);
+    else{
+      const l=inset,r=w-inset,b=d-inset,k=radius-inset;
+      ctx.moveTo(l+k,l);ctx.arcTo(r,l,r,b,k);ctx.arcTo(r,b,l,b,k);
+      ctx.arcTo(l,b,l,l,k);ctx.arcTo(l,l,r,l,k);ctx.closePath();
+    }
+    ctx.lineWidth=inset<.02?.0035:.00135;ctx.stroke();
+   }
+   ctx.restore();
+  }
+  // Marquetry follows the slab, not any individual plank. On the stone
+  // editions it is a fired turquoise and ivory wave; on teak, a carved line.
+  if(stars>=2){
+   const ink=wood?'#9a633c':'#338d8c';
+   const r=stars===5?67:stars===4?64:stars===3?34:stars===4.5?28:20;
+   for(const side of [-1,1]){
+    ctx.save();
+    ctx.translate(W*.5,H*.5);if(side<0)ctx.rotate(Math.PI);
+    ctx.translate(-W*.5,-H*.5);
+    const y=stars>=4?24:12,n=stars>=4?10:16,l=(W-2*r)/n;
+    for(let i=0;i<n;i++){
+     const x=r+i*l;
+     ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+l*.44,y-10,x+l,y);
+     ctx.quadraticCurveTo(x+l*.7,y+7,x,y);ctx.fillStyle=i%2?ink:'#c68f48';ctx.fill();
+     ctx.beginPath();ctx.arc(x+l*.5,y+5.5,1.5,0,2*Math.PI);ctx.fillStyle=ink;ctx.fill();
+    }
+    ctx.restore();
+   }
+   if(stars===4||stars===5){
+    ctx.save();ctx.translate(W/2,H/2);
+    for(let i=0;i<8;i++){
+     ctx.rotate(Math.PI/4);const r=i%2?32:53;
+     ctx.beginPath();ctx.moveTo(-5,0);ctx.lineTo(0,-r);ctx.lineTo(5,0);
+     ctx.fillStyle='#d5a253ae';ctx.fill();
+     ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-r);ctx.lineTo(5,0);
+     ctx.fillStyle='#377877d9';ctx.fill();
+    }
+    ctx.strokeStyle='#528e88';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,0,26,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,6,0,Math.PI*2);ctx.fillStyle='#ffe0a3';ctx.fill();
+    ctx.restore();
+   }
+  }
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+  tex.wrapS=tex.wrapT=T.ClampToEdgeWrapping;return tex;
+}
+
 function roundedSlab(width,depth,height,radius,bevel=.002) {
   const r=Math.min(radius,width/2,depth/2),x=-width/2,z=-depth/2;
   const shape=new T.Shape();
@@ -28,7 +123,7 @@ function roundedSlab(width,depth,height,radius,bevel=.002) {
   shape.quadraticCurveTo(x,z+depth,x,z+depth-r);shape.lineTo(x,z+r);
   shape.quadraticCurveTo(x,z,x+r,z);
   // The plan outline is inset before beveling so the stated footprint is exact.
-  const geo=new T.ExtrudeGeometry(shape,{depth:Math.max(.0005,height-2*bevel),bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,curveSegments:4,steps:1});
+  const geo=new T.ExtrudeGeometry(shape,{depth:Math.max(.0005,height-2*bevel),bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,curveSegments:r>.09?12:r>.035?7:4,steps:1});
   geo.rotateX(-Math.PI/2);geo.center();
   const bounds=new T.Box3().setFromBufferAttribute(geo.attributes.position),s=bounds.getSize(new T.Vector3());
   geo.scale(width/s.x,height/s.y,depth/s.z);
@@ -68,7 +163,7 @@ function buildTable(def) {
     part(geo,key,start.add(end).multiplyScalar(.5).toArray());
   }
   function sphere(x,y,z,rx,ry,rz,key) {const g=new T.SphereGeometry(1,10,7);g.scale(rx,ry,rz);part(g,key,[x,y,z]);}
-  function ring(x,y,z,r,t,key,rotation=[Math.PI/2,0,0]) {part(new T.TorusGeometry(r,t,4,12),key,[x,y,z],rotation);}
+  function ring(x,y,z,r,t,key,rotation=[Math.PI/2,0,0]) {part(new T.TorusGeometry(r,t,5,r>.03?24:12),key,[x,y,z],rotation);}
   function curve(points,r,key) {part(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(vector)),12,r,5,false),key);}
   const w=def.width,d=def.depth,h=def.height;
 
@@ -187,8 +282,8 @@ function buildTable(def) {
     // More craft rather than more size: layered stone edge, twin sculpted
     // pedestals and restrained brass rosettes below the empty serving surface.
     slab(w,d,.036,.17,marble,0,h-.018,0);
-    slab(w-.007,d-.007,.005,.166,gold,0,h-.035,0);
-    slab(w-.028,d-.028,.017,.15,stoneLight,0,h-.046,0);
+    slab(w-.002,d-.002,.006,.169,gold,0,h-.038,0);
+    slab(w-.028,d-.028,.014,.156,stoneLight,0,h-.048,0);
     for(const sx of [-1,1]) {
       const x=sx*.127;
       slab(.157,.232,.020,.060,stoneLight,x,.010,0);
@@ -196,18 +291,94 @@ function buildTable(def) {
       slab(.114,.177,.018,.049,stoneLight,x,.036,0);
       const profile=[new T.Vector2(.038,0),new T.Vector2(.048,.009),new T.Vector2(.039,.022),new T.Vector2(.028,.070),new T.Vector2(.034,.124),new T.Vector2(.051,.143),new T.Vector2(.052,.152)];
       part(new T.LatheGeometry(profile,20),stoneLight,[x,.045,0]);
-      ring(x,.059,0,.043,.0024,gold);ring(x,.188,0,.048,.0024,gold);
+      ring(x,.059,0,.045,.0026,gold);ring(x,.188,0,.0515,.0026,gold);
       slab(.129,.165,.025,.039,stoneLight,x,h-.066,0);
       for(const sz of [-1,1]) {
         sphere(x,h-.058,sz*.080,.015,.012,.003,gold);
         for(let k=0;k<5;k++){const a=k*Math.PI*2/5;sphere(x+Math.cos(a)*.008,h-.058+Math.sin(a)*.007,sz*.083,.004,.004,.002,stoneLight);}
       }
     }
-    // A delicate edge vein stays below the flat tabletop and never competes
-    // with future food or the two little characters.
-    curve([[-.125,h-.014,.185],[-.065,h-.018,.196],[.012,h-.013,.20],[.078,h-.016,.191]],.0008,repair);
   }
-
+  // All trim is below the table plane: the independent food sockets and
+  // their clear serving radii never move, even when a top is re-skinned.
+  const tile=material('celadon','#388f87',.40,.05),s=def.stars;
+  if(s<=1){
+    // Two braided stretcher rails and criss-cross cane webbing.
+    for(const sign of [-1,1]){
+     const z=sign*(d/2-.027),y=h-.054;
+     for(let k=0;k<12;k++){
+      const x=(w-.088)*(k/12-.5),dx=(w-.088)/12;
+      rod([x,y,z],[x+dx,y-.023,z],.0022,.0022,reed,5);
+      rod([x,y-.023,z],[x+dx,y,z],.0022,.0022,bamboo,5);
+     }
+     rod([-.5*w+.048,y-.024,z],[.5*w-.048,y-.024,z],.005,.005,s===1?tile:rope,7);
+    }
+  }else if(s===1.5||s===2||s===3.5||s===4.5){
+    for(const side of [-1,1]){
+     const z=side*(s===3.5?.092:d*.5-.046);
+     const x=s===3.5?.148:w*.5-.049;
+     if(s===3.5)slab(.284,.024,.036,.008,wood,0,h-.05,z);
+     // Swept corbels grow from the legs to the lower apron.
+     for(const dir of [-1,1]){
+      const tint=s===1.5?darkWood:s===4.5?gold:tile;
+      curve([[dir*x,.062,z],[dir*(x-.02),.123,z],[dir*x*.55,h-.085,z],[dir*x*.28,h-.051,z]],.007,tint);
+      if(s>=2)ring(dir*x*.729,h-.099,z,.018,.003,tint,[0,0,0]);
+     }
+     if(s>=2&&s!==3.5)for(let j=-4;j<=4;j++){
+      const px=j*.033;
+      if(Math.abs(j)<2)continue;
+      part(new T.BoxGeometry(.013,.013,.003),s===4.5?gold:tile,[px,h-.056,side*(d/2-.013)],[0,0,.7854]);
+     }
+    }
+  }else if(s===2.5||s===3||s===5){
+    if(s===3){
+     // Bell-shaped turned foot, scallop-moulding below the counter.
+     const points=[[.073,.047],[.074,.062],[.058,.089],[.06,.132],[.068,.165],[.084,.184]];
+     part(new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x,y)),24),stoneLight);
+     ring(0,.065,0,.072,.004,tile);ring(0,.178,0,.08,.003,tile);
+    }
+    for(const side of [-1,1]){
+     if(s===5){
+      for(let k=0;k<9;k++){
+       const a=k*2*Math.PI/9;
+       const pos=(y,r)=>[side*.127+r*Math.cos(a),y,r*Math.sin(a)];
+       curve([pos(.064,.042),pos(.119,.03),pos(.165,.034),pos(.18,.045)],.0035,marble);
+      }
+      ring(side*.127,.074,0,.038,.005,tile);
+     }
+     const count=s===5?7:15,xgap=s===5?.022:.019;
+     for(let k=0;k<count;k++){
+      if(s===2.5&&side===1&&k<10)continue;
+      const x=(k-(count-1)/2)*xgap;
+      part(new T.BoxGeometry(.011,.011,.0023),k%2?tile:(s===5?gold:stone),[x,h-.017,side*(d*.5)],[0,0,.7854]);
+     }
+    }
+  }else if(s===4){
+    // Woven open fan under the oval top instead of an opaque skirt.
+    for(const side of [-1,1]){
+     const x=side*.15;
+     for(let j=-3;j<=3;j++){
+      const z=j*.027;rod([x,.021,z*.45],[x,h-.038,z],.003,.005,j%2?lightWood:tile,7);
+     }
+    }
+    slab(w-.03,d-.027,.01,.14,tile,0,h-.042,0);
+  }
+  const finish=def.stars<=1?null:tabletopFinish(def.stars,w,d);
+  const topKeys=def.stars===5?[marble]:def.stars===4?[ceramic]:def.stars===3||def.stars===2.5?[stoneLight]:[wood,lightWood];
+  if(finish)for(const key of topKeys){
+    const mat=materials.get(key);
+    mat.map=finish;
+    if(key===marble)mat.roughness=.27;
+    // Side faces clamp to the outer border. Multi-board tops share the same
+    // continuous UV space instead of repeating a miniature pattern per slat.
+    for(const geo of parts.get(key)||[]){
+      const pos=geo.attributes.position,uv=geo.attributes.uv;
+      for(let i=0;i<pos.count;i++){
+        if(pos.getY(i)<h-.04)uv.setXY(i,0,0);
+        else uv.setXY(i,pos.getX(i)/w+.5,.5-pos.getZ(i)/d);
+      }
+    }
+  }
   let triangles=0;
   for(const [key,geometries] of parts) {
     const geometry=mergeGeometries(geometries,false);
@@ -224,7 +395,9 @@ function disposeModel(model) {
   if(!model)return;
   const materials=new Set();
   model.traverse(object=>{if(object.isMesh){object.geometry.dispose();materials.add(object.material);}});
-  for(const material of materials)material.dispose();
+  const maps=new Set();
+  for(const material of materials){if(material.map)maps.add(material.map);material.dispose();}
+  for(const map of maps)map.dispose();
   model.removeFromParent();
 }
 

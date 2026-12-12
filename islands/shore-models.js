@@ -8,6 +8,15 @@ const V = p => new T.Vector3(...p);
 const UP = new T.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
 
+// Approved rest-space extents measured on the original four shore templates.
+// Fit the richer silhouettes and their pivot coordinates to those same limits.
+const restExtents={
+  'shell-0':[-.067,0,-.07266094,.07254621,.03546146,.07266094],
+  'shell-1':[-.086,0,-.034,.07663132,.06670157,.03583210],
+  crab:[-.06271193,0,-.12615141,.10733293,.10720539,.12601622],
+  hermit:[-.105,0,-.08244539,.10732787,.14780001,.08266514]
+};
+
 function builder() {
   const parts = [];
   function add(geometry, color, position=[0,0,0], rotation=[0,0,0]) {
@@ -46,20 +55,22 @@ function builder() {
 
 function makeScallop() {
   const b=builder(),positions=[],colors=[],indices=[];
-  const radial=9,angular=36,a0=-1.13,a1=1.13;
-  const peach=new T.Color('#e9a892'),cream=new T.Color('#ffe3bd');
+  const radial=22,angular=66,a0=-1.13,a1=1.13;
+  const peach=new T.Color('#db7454'),cream=new T.Color('#ffebce');
   // The ridges are actual rounded relief, with a scalloped outer lip. They run
   // from the hinge through the complete fan rather than sitting as loose lines.
   function point(t,a,lower=false) {
     const ridge=(Math.cos(a*25)+1)*.5;
-    const r=.123*t*(1+.016*Math.cos(a*25)*t);
+    const r=.123*t*(1+.028*Math.cos(a*25)*t);
     return [-.055+r*Math.cos(a),lower?.003+.002*t:
-      .008+.025*Math.sin(t*Math.PI*.84)+.0026*ridge*Math.sin(t*Math.PI*.88),r*Math.sin(a)*.65];
+      .008+.025*Math.sin(t*Math.PI*.84)+.0043*ridge*Math.sin(t*Math.PI*.88),r*Math.sin(a)*.65];
   }
   for(let j=0;j<=radial;j++)for(let i=0;i<=angular;i++){
     const t=j/radial,a=a0+(a1-a0)*i/angular,p=point(t,a);
     positions.push(...p);
-    const c=peach.clone().lerp(cream,.22+.58*Math.pow((1+Math.cos(a*25))*.5,3)+.12*(1-t));
+    // Growth rings and warm pigment in each channel of the fan.
+    const growth=.10*Math.cos(t*42+.45*Math.cos(a*25))-.12*(t>.7&&t<.76)+.12*(t>.83&&t<.90);
+    const c=peach.clone().lerp(cream,.073+.54*Math.pow((1+Math.cos(a*25))*.5,2)+.16*(1-t)+growth);
     colors.push(c.r,c.g,c.b);
   }
   for(let j=0;j<radial;j++)for(let i=0;i<angular;i++){
@@ -88,6 +99,13 @@ function makeScallop() {
   const sides=new T.BufferGeometry();sides.setAttribute('position',new T.Float32BufferAttribute(sidePosition,3));sides.setIndex(sideIndex);sides.computeVertexNormals();b.add(sides,'#f2cbaa');
   // A soft closed rim conceals the side seam, including the two hinge edges.
   b.curve('#f8d9b4',[hinge,...outline,hinge],.0026,42,4);
+  const enamel=[];
+  for(let i=0;i<=angular;i++){
+    const a=a0+(a1-a0)*i/angular;
+    const [x,y,z]=point(.90,a);
+    enamel.push([x,y+.0004,z]);
+  }
+  b.curve('#ffecc5',enamel,.0014,64,4);
   b.ell('#e9ae96',-.047,.007,-.019,.020,.007,.013);
   b.ell('#e9ae96',-.047,.007,.019,.020,.007,.013);
   return [{geometry:b.finish(),pivot:[0,0,0]}];
@@ -95,21 +113,38 @@ function makeScallop() {
 
 function makeConch() {
   const b=builder();
-  b.ell('#f0d5ad',.009,.031,0,.049,.031,.034,12,8);
-  // Three overlapping whorls narrow towards the slightly lifted spiral tip.
-  b.ell('#eac79e',-.023,.037,0,.036,.027,.028,10,7);
-  b.ell('#e7c098',-.047,.043,0,.024,.020,.022,10,7);
-  b.ell('#efd5ae',-.068,.048,0,.018,.013,.014,8,6);
-  const spiral=[];
-  for(let i=0;i<=54;i++){
-    const t=i/54,a=t*TAU*3.0,r=.009+.025*t;
-    spiral.push([-.076+.105*t,.048-.017*t+Math.sin(a)*r,Math.cos(a)*r]);
+  // Closed tapered spiral. Its pigment, ribbing and whorl share the
+  // same vertices, avoiding a floating wire over stacked ellipsoids.
+  const pos=[],cols=[],indices=[],rows=32,steps=48;
+  const cream=new T.Color('#ffe6b5'),rose=new T.Color('#b45b40');
+  for(let i=0;i<=steps;i++)for(let j=0;j<rows;j++){
+    const u=i/steps,a=j*TAU/rows,k=i*rows+j,l=i*rows+(j+1)%rows;
+    const angle=u*TAU*3.3-a;
+    const pigment=Math.pow(.5+.5*Math.cos(angle),4);
+    const rib=Math.sin(a*12+3*u);
+    const x=-.085+u*.14,cy=.049-.018*u;
+    const radius=(.007+.030*Math.pow(u,.76))*(1+.118*Math.cos(angle)+.045*rib+.024*Math.cos(35*u+a));
+    const close=Math.min(1,Math.sqrt(u*16));
+    const bell=1-.32*Math.pow(u,10);
+    pos.push(x,cy+Math.sin(a)*radius*.90*close*bell,Math.cos(a)*radius*close*bell);
+    const c=cream.clone().lerp(rose,.13+.68*pigment+.10*rib-.13*Math.cos(2*angle));
+    cols.push(c.r,c.g,c.b);
+    if(i)indices.push(k-rows,k,l,k-rows,l,l-rows);
   }
-  b.curve('#c99071',spiral,.0023,46,4);
+  // Close the forward throat just inside the rolled lip.
+  const center=pos.length/3;pos.push(.053,.027,0);cols.push(.49,.19,.12);
+  for(let j=0;j<rows;j++)indices.push(center,steps*rows+(j+1)%rows,steps*rows+j);
+  const shell=new T.BufferGeometry();shell.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  shell.setAttribute('color',new T.Float32BufferAttribute(cols,3));shell.setIndex(indices);
+  shell.computeVertexNormals();b.add(shell,'#f0d5ad');
   // The dark peach aperture and the thick cream lip give the conch a clear
   // opening instead of a generic sphere. Both face forward and slightly up.
-  b.ell('#ce977f',.049,.026,0,.007,.024,.024,10,7);
-  const lip=new T.TorusGeometry(.024,.0044,4,18);lip.scale(1,.94,1);
+  b.ell('#7b332e',.055,.026,0,.003,.021,.021,20,10);
+  for(let i=0;i<10;i++){
+    const a=TAU*i/10;
+    b.ell('#f4d78b',.057,.026+.022*Math.cos(a),.022*Math.sin(a),.0026,.0034,.0034,6,4);
+  }
+  const lip=new T.TorusGeometry(.024,.0044,6,24);lip.scale(1,.94,1);
   b.add(lip,'#ffe6c3',[.054,.026,0],[0,Math.PI/2,0]);
   b.curve('#ffe6c3',[[.045,.010,-.015],[.063,.008,-.012],[.073,.014,-.004]],.0055,7,5);
   return [{geometry:b.finish(),pivot:[0,0,0]}];
@@ -117,9 +152,10 @@ function makeConch() {
 
 function eye(b,x,y,z,size,stalkStart) {
   b.rod('#d78961',stalkStart,[x,y-.003,z],.0038,.0034,6);
-  b.ell('#fff2d4',x,y,z,size,size,size,8,6);
-  b.ell('#343734',x+size*.81,y+.0007,z,size*.40,size*.55,size*.52,6,4);
-  b.ell('#fff9e5',x+size*.99,y+size*.23,z-size*.10,size*.13,size*.17,size*.17,6,4);
+  b.ell('#fff2d4',x,y,z,size,size,size,10,7);
+  b.ell('#7d4c23',x+size*.72,y+.001,z,size*.48,size*.72,size*.72,12,7);
+  b.ell('#241d21',x+size*.885,y+.0007,z,size*.40,size*.61,size*.59,12,7);
+  b.ell('#fff9e5',x+size*1.22,y+size*.30,z-size*.10,size*.13,size*.205,size*.205,6,4);
 }
 
 function crabLegs(sign,hermit=false) {
@@ -132,15 +168,27 @@ function crabLegs(sign,hermit=false) {
   for(let i=0;i<feet;i++){
     const x=hermit?.034-i*.022:.033-i*.024;
     const spread=hermit?.027:.047;
-    const knee=[x-.004,.030,sign*(spread+.037-(i===feet-1?.006:0))];
-    const foot=[x-.022,.004,sign*(spread+(hermit?.054:.078)-i*.003)];
-    b.rod(color,local([x,.037,sign*spread]),local(knee),.005,.0045);
-    b.rod(color,local(knee),local(foot),.0045,.0019);
+    const knee=[x+.009-i*.007,.045,sign*(spread+.032-(i===feet-1?.006:0))];
+    const foot=[x-.020-i*.002,.004,sign*(spread+(hermit?.054:.078)-i*.003)];
+    const hip=[x*.76,.040,sign*spread*.60];
+    b.rod(color,local(hip),local(knee),.006,.0045);
+    b.ell(hermit?'#f1b881':'#ffae76',...local(knee),.0058,.0058,.0058,6,4);
+    const ankle=knee.map((v,j)=>v*.35+foot[j]*.65);
+    const band=knee.map((v,j)=>v*.44+foot[j]*.56);
+    b.rod(hermit?'#c97848':'#de5735',local(knee),local(band),.0048,.00335,7);
+    b.rod('#ffc489',local(band),local(ankle),.00335,.00315,7);
+    b.rod('#a34531',local(ankle),local(foot),.00315,.00145,7);
   }
   const cx=hermit?.081:.073,cy=hermit?.042:.056,cz=sign*(hermit?.052:.087);
-  b.rod(color,local([hermit?.052:.036,.036,sign*(hermit?.028:.053)]),local([cx-.012,cy-.006,cz]),.007,.008,6);
+  const elbow=local([cx-.029,cy-.014,cz-sign*.011]);
+  b.rod(color,local([hermit?.041:.024,.041,sign*(hermit?.021:.033)]),elbow,.009,.0072,7);
+  b.rod('#e0764a',elbow,local([cx-.008,cy-.004,cz]),.0072,.011,7);
   const palm=local([cx,cy,cz]);
-  b.ell(hermit?'#df9766':'#ee9470',...palm,hermit?.017:.023,hermit?.018:.022,hermit?.016:.019,8,6);
+  b.ell(hermit?'#df9766':'#ee9470',...palm,hermit?.017:.023,hermit?.018:.022,hermit?.016:.019,10,7);
+  for(let i=0;i<3;i++){
+    const angle=.37+i*.46;
+    b.ell('#ffe3ad',palm[0]+Math.cos(angle)*(hermit?.015:.021),palm[1]+Math.sin(angle)*(hermit?.017:.021),palm[2]+sign*.005,.0024,.0025,.0024,6,4);
+  }
   const xsize=hermit?.023:.030,zsize=hermit?.013:.016;
   b.curve(hermit?'#edb886':'#ffc098',[
     local([cx+.005,cy+.003,cz+sign*zsize*.65]),
@@ -154,8 +202,29 @@ function crabLegs(sign,hermit=false) {
 
 function makeCrab() {
   const b=builder();
-  b.ell('#e77959',-.004,.048,0,.048,.031,.065,12,8);
-  b.ell('#f3946d',.000,.059,0,.043,.022,.060,10,7);
+  b.ell('#d9502b',-.004,.048,0,.048,.031,.065,16,10);
+  // Convex carapace with two broad lobes, marginal teeth and a raised seam.
+  const g=new T.SphereGeometry(1,32,18),p=g.attributes.position;
+  const coat=new T.Color('#ed542b'),flame=new T.Color('#ffb76f'),cols=[];
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);
+    const ridge=1+.072*Math.cos(15*a)**6*Math.abs(z);
+    const h=.059+y*.022+(1-y*y)*.002*Math.sin(3*a)+.003*Math.cos(5*z);
+    p.setXYZ(i,x*.044*ridge,h,z*.066*ridge*(1+.12*x));
+    const c=coat.clone().lerp(flame,.065+.24*(y+.5)+.22*Math.cos(z*15+x*2)**4);
+    cols.push(c.r,c.g,c.b);
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(cols,3));g.computeVertexNormals();b.add(g,'#ec7345');
+  const edge=[];
+  for(let i=0;i<=42;i++){
+    const a=i/42*TAU,x=Math.cos(a),z=Math.sin(a),k=1+.065*Math.cos(15*a)**6*Math.abs(z);
+    edge.push([x*.044*k,.059+.002*Math.sin(3*a)+.003*Math.cos(5*z),z*.066*k*(1+.12*x)]);
+  }
+  b.curve('#f79662',edge,.0026,50,5);
+  for(const side of [-1,1]){
+    b.curve('#ffc384',[[-.027,.072,.017*side],[-.008,.078,.028*side],[.013,.075,.035*side]],.00135,8,4);
+    b.ell('#fff0ba',.012,.078,.012*side,.003,.002,.003,6,4);
+  }
   b.ell('#ffcca0',.042,.041,0,.010,.014,.030,8,6);
   for(const s of [-1,1]){
     eye(b,.037,.098,s*.030,.0116,[.026,.065,s*.025]);
@@ -169,7 +238,27 @@ function makeCrab() {
 
 function makeHermit() {
   const b=builder();
-  b.ell('#c59770',-.031,.086,0,.061,.064,.055,12,8);
+  // A ridged ammonite-like spiral. Growth rings are actual surface relief;
+  // the two flanks share the same pitch and phase as the cream enamel inlay.
+  const shell=new T.SphereGeometry(1,42,26),p=shell.attributes.position,colors=[];
+  const chestnut=new T.Color('#95462b'),golden=new T.Color('#efad66');
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(y,x);
+    const h=.5+.5*Math.cos(a*21+3*z*z+2.1*x),g=.5+.5*Math.cos(a-12*Math.hypot(x,y));
+    const k=1+.045*h**3*(1-z*z)+.021*g;
+    p.setXYZ(i,-.031+x*.061*k,.086+y*.064*k,.055*z*(1+.021*g));
+    const c=chestnut.clone().lerp(golden,.11+.34*h+.28*g);
+    colors.push(c.r,c.g,c.b);
+  }
+  shell.setAttribute('color',new T.Float32BufferAttribute(colors,3));shell.computeVertexNormals();b.add(shell,'#ac5f39');
+  for(let i=0;i<4;i++){
+    const a=.71+i*.49,points=[];
+    for(let j=-4;j<=4;j++){
+      const v=j*.16;
+      points.push([-.031+.061*Math.cos(a)*Math.cos(v),.086+.064*Math.sin(a)*Math.cos(v),.055*Math.sin(v)]);
+    }
+    b.curve('#dc9c59',points,.0011,9,4);
+  }
   b.ell('#d6ad7d',-.060,.108,-.007,.037,.037,.039,10,7);
   b.ell('#e2c38e',-.080,.119,-.008,.025,.027,.026,8,6);
   // A raised golden spiral faces both visible flanks of the shell. The rear
@@ -183,20 +272,24 @@ function makeHermit() {
       const z=s*(.055*Math.sqrt(Math.max(.06,1-nx*nx-ny*ny))+.0015);
       spiral.push([x,y,z]);
     }
-    b.curve('#f0d7a2',spiral,.0031,31,4);
+    b.curve('#f0d7a2',spiral,.0032,48,6);
   }
   const lip=new T.TorusGeometry(.031,.005,4,16);lip.scale(1,1.05,1);
   b.add(lip,'#edc68f',[.016,.040,0],[0,Math.PI/2,0]);
   b.ell('#cc865e',.032,.031,0,.041,.023,.038,10,7);
   b.ell('#eaaa77',.063,.044,0,.023,.022,.030,8,6);
-  for(const s of [-1,1])eye(b,.073,.078,s*.020,.0094,[.060,.054,s*.017]);
+  for(const s of [-1,1]){
+    eye(b,.073,.078,s*.020,.0094,[.060,.054,s*.017]);
+    b.curve('#bc6441',[[.072,.047,s*.013],[.086,.058,s*.020],[.098,.064,s*.031]],.0014,9,5);
+    b.ell('#ffda9a',.098,.064,s*.031,.0023,.0023,.0023,6,4);
+  }
   b.curve('#85583f',[[.085,.044,-.008],[.087,.040,0],[.085,.044,.008]],.0016,6,4);
   return [{geometry:b.finish(),pivot:[0,0,0]},crabLegs(-1,true),crabLegs(1,true)];
 }
 
 export function createShoreModelFactory() {
   const cache=new Map();
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.71,metalness:0});
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:0});
   let disposed=false;
   function getTemplate(kind,variant) {
     const key=kind==='shell'?`shell-${variant}`:kind;
@@ -204,10 +297,13 @@ export function createShoreModelFactory() {
     const entries=kind==='shell'?(variant?makeConch():makeScallop()):kind==='crab'?makeCrab():makeHermit();
     const box=new T.Box3();
     for(const e of entries)box.union(e.geometry.boundingBox.clone().translate(V(e.pivot)));
-    const floor=box.min.y;
-    for(const e of entries)e.pivot[1]-=floor;
-    box.min.y-=floor;box.max.y-=floor;
-    const size=box.getSize(new T.Vector3());
+    const ref=restExtents[key],target=new T.Box3(V(ref.slice(0,3)),V(ref.slice(3)));
+    const size=target.getSize(new T.Vector3()),scale=size.clone().divide(box.getSize(new T.Vector3()));
+    for(const e of entries){
+      e.pivot=V(e.pivot).sub(box.min).multiply(scale).add(target.min).toArray();
+      e.geometry.scale(scale.x,scale.y,scale.z);
+    }
+    box.copy(target);
     // Radius includes each extremity and a small margin for articulated feet.
     const radius=Math.hypot(Math.max(Math.abs(box.min.x),Math.abs(box.max.x)),Math.max(Math.abs(box.min.z),Math.abs(box.max.z)))+.004;
     const bounds=Object.freeze({radius,halfHeight:size.y/2,length:size.x,width:size.z,height:size.y});
@@ -227,14 +323,22 @@ export function createShoreModelFactory() {
     }
     root.userData.shoreModel={kind,variant:v,triangles:t.triangles,drawCalls:t.entries.length};
     const phase=(Number.isFinite(Number(seed))?Number(seed):0)*2.399963229728653;
+    let previous=null,clock=phase,pace=0;
     function animate(time,speed=0) {
       if(kind==='shell')return;
       const movement=Math.min(1,Math.max(0,Number.isFinite(speed)?Math.abs(speed):0)/.065);
-      const clock=(Number.isFinite(time)?time:0)*(1.5+movement*5.5)+phase;
+      const t=Number.isFinite(time)?time:0;
+      if(previous===null||t<previous){clock=phase+t*1.5;pace=movement;}
+      else{
+        const dt=t-previous;
+        pace+=(movement-pace)*(1-Math.exp(-dt*5));
+        clock+=dt*(1.5+pace*5.5);
+      }
+      previous=t;
       for(let i=0;i<limbs.length;i++){
         const sign=i===0?-1:1;
-        limbs[i].rotation.x=Math.sin(clock+i*Math.PI)*(.010+movement*.030);
-        limbs[i].rotation.y=sign*Math.sin(clock*.72+i*Math.PI*.4)*(.012+movement*.040);
+        limbs[i].rotation.x=Math.sin(clock+i*Math.PI)*(.010+pace*.030);
+        limbs[i].rotation.y=sign*Math.sin(clock*.72+i*Math.PI*.4)*(.012+pace*.040);
       }
     }
     return {root,animate,bounds:t.bounds,kind};

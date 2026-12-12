@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {makeTraffic} from './reef-traffic.js';
 import {createAquaticModelFactory} from './marine-models.js';
 import {createShoreModelFactory} from './shore-models.js';
 
@@ -24,7 +25,8 @@ additions.forEach((list,tier)=>list.forEach(([kind,count])=>{for(let i=0;i<count
 const SHORE=new Set(['shell','crab','hermit']);
 const OPTIONAL_ASSET_KINDS=new Set(['manta','turtle','reefShark','smallFish']);
 const STABLE_MODEL_ROOTS=new Set(['whaleShark',...OPTIONAL_ASSET_KINDS]);
-const LARGE=new Set(['stingray','manta','reefShark','whaleShark']);
+// Reuse the original 17 footprint probes without per-step array allocations.
+const footprint=[[0,0],...Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]),[-1,-1],[-1,1],[1,-1],[1,1]];
 const DEPTH_Y={smallFish:.12,clownfish:.12,tang:.12,puffer:.07,boxfish:.07,turtle:.12,stingray:-.04,manta:-.04,reefShark:-.06,whaleShark:-.145};
 const SPEED={smallFish:.19,clownfish:.17,tang:.22,puffer:.105,boxfish:.12,turtle:.12,stingray:.17,manta:.18,reefShark:.24,whaleShark:.15};
 const clamp=T.MathUtils.clamp,TAU=Math.PI*2;
@@ -34,7 +36,7 @@ const hash=(i)=>{const a=Math.sin(i*127.1+311.7)*43758.5453123;return a-Math.flo
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const shortest=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 
-export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sampleFlow=()=>({x:0,z:0}),waterState=()=>({}),disturb=()=>{},sampleSurface=()=>waterLevel}={}){
+export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=6.8,visitor=null,sampleFlow=()=>({x:0,z:0}),waterState=()=>({}),disturb=()=>{},sampleSurface=()=>waterLevel}={}){
  if(typeof bedHeight!=='function')throw new TypeError('Marine life requires the actual island bedHeight.');
  const root=new T.Group();root.name='marine-life';root.userData.role='marine-life';parent.add(root);
  const aquatic=createAquaticModelFactory(),shore=createShoreModelFactory(),actors=new Map();
@@ -47,16 +49,13 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
  let level=0,clock=0,spawnClock=0,disposed=false,frameCount=0,lastDisturb=-99,waterSnapshot={};
  const metrics={created:0,removed:0,replays:0,arrivals:0,waterEntries:0,shoreLandings:0,disturbances:0,clampedFrames:0,maxActors:0,maxParticles:0,rejectedCandidates:0,flowResponses:0,sweptTrims:0,modelSwaps:0,modelDisposals:0,assetRegistrations:0,maxQueuedWait:0};
  const queue=[];
+ const traffic=makeTraffic(parent,actors,visitor,bedHeight,waterLevel,extent);
  function absoluteSurface(x,z){const y=sampleSurface(x,z);return Number.isFinite(y)?y:waterLevel;}
- function bodySamples(a,x,z,yaw){
-  const length=a.bounds.length/2+.012,width=a.bounds.width/2+.012,c=Math.cos(yaw),s=Math.sin(yaw),points=[[x,z]];
-  for(let j=0;j<12;j++){const t=j*Math.PI/6,u=Math.cos(t)*length,v=Math.sin(t)*width;points.push([x+c*u+s*v,z-s*u+c*v]);}
-  for(const u of [-length,length])for(const v of [-width,width])points.push([x+c*u+s*v,z-s*u+c*v]);
-  return points;
- }
  function safeVolume(a,x,z,yaw,{surface=true}={}){
   let floor=-Infinity,ceiling=Infinity;
-  for(const [px,pz] of bodySamples(a,x,z,yaw)){
+  const length=a.bounds.length/2+.012,width=a.bounds.width/2+.012,c=Math.cos(yaw),s=Math.sin(yaw);
+  for(let i=0;i<footprint.length;i++){
+   const u=footprint[i][0]*length,v=footprint[i][1]*width,px=x+c*u+s*v,pz=z-s*u+c*v;
    if(Math.abs(px)>edge||Math.abs(pz)>edge)return null;
    floor=Math.max(floor,bedHeight(px,pz));ceiling=Math.min(ceiling,surface?absoluteSurface(px,pz):waterLevel);
   }
@@ -73,40 +72,27 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   }
   return high>=low?{low,high}:null;
  }
- function path(a,phase=a.orbit){
-  const large=LARGE.has(a.kind),whale=a.kind==='whaleShark',h=hash(a.seed),rx=whale?2.36:large?2.17+h*.13:1.83+h*.46,rz=whale?2.36:large?2.08+h*.12:1.64+hash(a.seed+2)*.60;
-  // A broad, gently breathing oval lets small groups change spacing naturally.
-  // Big residents stay in the outer corridor; individual phases are not reset.
-  const wiggle=(whale?.006:large?.028:.055)*Math.sin(phase*3+a.seed);
-  const x=Math.cos(phase)*(rx+wiggle),z=Math.sin(phase)*(rz+wiggle);
-  const dx=-Math.sin(phase)*rx*a.direction,dz=Math.cos(phase)*rz*a.direction;
-  return {x,z,yaw:Math.atan2(-dz,dx)};
+ function path(a,phase){
+  const p=traffic.route(a,clock);
+  return phase===undefined?p:{x:p.r*Math.cos(phase),z:p.r*Math.sin(phase),yaw:-phase-Math.PI/2};
  }
- function safePath(a,phase=a.orbit){
-  let p=path(a,phase),v=safeVolume(a,p.x,p.z,p.yaw);
+ function safePath(a){
+  const p=path(a);
+  let v=safeVolume(a,p.x,p.z,p.yaw);
   if(!v){
-   // Fall back towards the centre of the deep outer lane, never towards land.
-   const ca=Math.cos(phase),sa=Math.sin(phase);
-   for(const r of [2.18,2.28,2.08,2.37,1.98]){const q={x:ca*r,z:sa*r,yaw:Math.atan2(-ca*a.direction,-sa*a.direction)},test=safeVolume(a,q.x,q.z,q.yaw);if(test){p=q;v=test;break;}}
+   // Find the nearest dry-land-safe adjustment without jumping across an
+   // adjacent spatial reservation. The water sampler includes finger pressure.
+   for(let i=1;i<=9;i++){
+    const r=p.r+i*.008;
+    if(r>extent/2-.82-a.bounds.width/2)break;
+    const x=Math.cos(p.phase)*r,z=Math.sin(p.phase)*r,test=safeVolume(a,x,z,p.yaw);
+    if(test){p.x=x;p.z=z;v=test;traffic.metrics.floorTrims++;break;}
+   }
   }
   return v?{...p,volume:v}:null;
  }
- const shoreSeeds=[[-.98,.06],[-.83,.40],[.73,.45],[-.56,.61],[.58,.59],[-1.02,-.43],[1.04,-.44]];
- function shorePosition(a){
-  const p=shoreSeeds[a.serial]||[-1,.3];let best={x:p[0],z:p[1],y:bedHeight(...p)},score=Infinity;
-  // Find dry sand with the least slope near this resident's reserved patch.
-  for(let ix=-3;ix<=3;ix++)for(let iz=-3;iz<=3;iz++){
-   const x=p[0]+ix*.022,z=p[1]+iz*.022,y=bedHeight(x,z);
-   if(y<waterLevel+.083||y>.61)continue;
-   if(Math.abs(x+.16)<.72&&Math.abs(z+.4)<.57)continue;
-   if(Math.abs(x-.84)<.34&&Math.abs(z-.15)<.285)continue;
-   if(Math.abs(x)<.43&&z>.28&&z<.70)continue;
-   const slope=Math.hypot(bedHeight(x+.04,z)-bedHeight(x-.04,z),bedHeight(x,z+.04)-bedHeight(x,z-.04));
-   const d=Math.hypot(ix,iz)*.013+slope;
-   if(d<score){score=d;best={x,z,y};}
-  }
-  return best;
- }
+ const shoreSeeds=[[-1.22,.04],[-.95,.465],[.82,.57],[-.514,.70],[.439,.735],[-.716,.679],[.994,-.469]];
+ function shorePosition(a){return traffic.drySpot(a,shoreSeeds[a.serial]);}
  function shoreSupport(a,x,z){
   const d=.026,dx=(bedHeight(x+d,z)-bedHeight(x-d,z))/(d*2),dz=(bedHeight(x,z+d)-bedHeight(x,z-d))/(d*2);
   shoreNormal.set(-dx,1,-dz).normalize();shoreForward.set(Math.cos(a.yaw),0,-Math.sin(a.yaw));shoreForward.addScaledVector(shoreNormal,-shoreForward.dot(shoreNormal)).normalize();shoreSide.crossVectors(shoreForward,shoreNormal).normalize();
@@ -122,7 +108,8 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
  function makeActor(entry){
   const isShore=SHORE.has(entry.kind),model=(isShore?shore:aquatic).create(entry.kind,{variant:entry.variant,seed:entry.seed});
   const actorRoot=STABLE_MODEL_ROOTS.has(entry.kind)?new T.Group():model.root;if(actorRoot!==model.root)actorRoot.add(model.root);
-  const a={...entry,model,root:actorRoot,bounds:{...model.bounds},isShore,phase:'queued',queuedAt:clock,age:0,orbit:(entry.serial*2.399963+hash(entry.seed)*.5)%TAU,direction:LARGE.has(entry.kind)?1:entry.serial%3===0?-1:1,speed:0,cruise:(SPEED[entry.kind]||.012)*(1+hash(entry.seed+2)*.16),flowX:0,flowZ:0,flowPush:0,offsetX:0,offsetZ:0,avoidX:0,avoidZ:0,trafficOffset:0,yaw:0,x:0,y:0,z:0,fallVelocity:0,entered:false};
+  const a={...entry,model,root:actorRoot,bounds:{...model.bounds},isShore,phase:'queued',queuedAt:clock,age:0,orbit:(entry.serial*2.399963+hash(entry.seed)*.5)%TAU,speed:0,cruise:(SPEED[entry.kind]||.012)*(1+hash(entry.seed+2)*.16),flowX:0,flowZ:0,flowPush:0,offsetX:0,offsetZ:0,avoidX:0,avoidZ:0,trafficOffset:0,yaw:0,x:0,y:0,z:0,fallVelocity:0,entered:false};
+  traffic.reset(a);
   if(isShore){a.yaw=(hash(a.seed+3)-.5)*1.6;a.home=shorePosition(a);a.home.y=shoreSupport(a,a.home.x,a.home.z).y;}else{a.bounds.halfHeight=finite(a.bounds.halfHeight,.06);}
   a.root.name=entry.id;a.root.userData.role='marine-life';a.root.visible=false;root.add(a.root);actors.set(a.id,a);queue.push(a.id);metrics.created++;metrics.maxActors=Math.max(metrics.maxActors,actors.size);return a;
  }
@@ -161,7 +148,7 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   // route, not just the current pose. A caller can keep the previous fallback
   // when a candidate is too wide or tall for this small water block.
   for(const entry of catalog.filter(entry=>entry.kind===kind)){
-   const probe={...entry,bounds,direction:LARGE.has(kind)?1:entry.serial%3===0?-1:1};
+   const probe={...entry,bounds,offsetX:0,offsetZ:0};
    for(let i=0;i<32;i++){const p=path(probe,i*TAU/32);if(!safeVolume(probe,p.x,p.z,p.yaw,{surface:false}))return false;}
   }
   return true;
@@ -240,47 +227,29 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   const next=Math.round(clamp(finite(Number(value)),0,5)*2)/2,tier=Math.round(next*2);
   if(next===level)return level;
   level=next;
-  for(const [id,a] of actors)if(a.tier>tier){root.remove(a.root);releaseModel(a.model);actors.delete(id);metrics.removed++;}
+  for(const [id,a] of actors)if(a.tier>tier){traffic.remove(a);root.remove(a.root);releaseModel(a.model);actors.delete(id);metrics.removed++;}
   for(let i=queue.length-1;i>=0;i--)if(!actors.has(queue[i]))queue.splice(i,1);
   for(const entry of catalog)if(entry.tier<=tier&&!actors.has(entry.id))makeActor(entry);
   if(!actors.size){queue.length=0;clearParticles();spawnClock=0;}
   else if(queue.length)spawnClock=Math.min(spawnClock,.02);
   return level;
  }
- // Large neighbours share an outer circulation direction. Reserve a free gap
- // only for newcomers; an upgrade never relocates an existing resident.
- function chooseOuterGap(a){
-  if(!LARGE.has(a.kind))return;
-  const others=[...actors.values()].filter(b=>b!==a&&LARGE.has(b.kind)&&b.phase!=='queued');
-  if(!others.length)return;
-  const preferred=a.orbit;
-  for(let i=0;i<96;i++){
-   const offset=i===0?0:Math.ceil(i/2)*TAU/96*(i%2?1:-1),phase=preferred+offset,p=safePath(a,phase);
-   if(p&&others.every(b=>[0,.6,1.2,1.8].every(t=>{const q=path(b,b.orbit+.075*t);return Math.hypot(p.x-q.x,p.z-q.z)>=a.bounds.radius+b.bounds.radius+.18;}))){a.orbit=phase;return;}
-  }
- }
- function passingOffset(a,p,dt){
-  let target=0;
-  const whale=actors.get('whaleShark-0');
-  if(!LARGE.has(a.kind)&&whale&&whale.phase!=='queued'){
-   const angle=Math.abs(shortest(a.orbit,whale.orbit)),near=1-smooth((angle-.45)/.70),radius=Math.hypot(p.x,p.z),lane=Math.hypot(whale.x,whale.z)-whale.bounds.width/2-a.bounds.width/2-.14;
-   target=Math.min(.48,Math.max(0,radius-lane))*near;
-  }
-  // Smaller swimmers gently take the inside lane before meeting the whale.
-  // This scalar is separate from the <= .10 local water-flow displacement.
-  a.trafficOffset=mix(a.trafficOffset,target,1-Math.exp(-dt*1.3));
-  return a.trafficOffset;
- }
  function startArrival(a){
-  chooseOuterGap(a);
+  // Start a new whale shark on the visible outer lane. Reserve space among
+  // existing swimmers without moving the camera or changing an earlier score.
+  traffic.reset(a);
   metrics.maxQueuedWait=Math.max(metrics.maxQueuedWait,clock-a.queuedAt);
   a.phase='air';a.age=0;a.root.visible=true;a.root.scale.setScalar(.001);a.fallVelocity=0;a.flowX=a.flowZ=a.offsetX=a.offsetZ=a.flowPush=0;
   if(a.isShore){a.x=a.home.x;a.z=a.home.z;a.targetY=a.home.y;a.y=a.targetY+.34;}
   else{
    let p=safePath(a);
-   for(let tries=0;!p&&tries<24;tries++){a.orbit+=TAU/24;p=safePath(a);}
+
    if(!p){a.phase='queued';a.root.visible=false;a.queuedAt=clock;queue.push(a.id);metrics.rejectedCandidates++;return;}
-   a.x=p.x;a.z=p.z;a.yaw=p.yaw;a.y=absoluteSurface(a.x,a.z)+a.bounds.halfHeight+.80;
+   a.x=p.x;a.z=p.z;a.yaw=p.yaw;a.orbit=p.phase;
+   if(a.kind==='whaleShark'){
+    a.phase='gliding';a.entered=true;a.y=p.volume.low;a.root.scale.setScalar(1);
+    metrics.waterEntries++;
+   }else a.y=absoluteSurface(a.x,a.z)+a.bounds.halfHeight+.80;
   }
   a.airY=a.y;a.root.position.set(a.x,a.y,a.z);a.root.rotation.set(0,a.yaw,0);metrics.arrivals++;
  }
@@ -317,41 +286,28 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   if(a.flowPush>.015)metrics.flowResponses++;
  }
  function swim(a,dt,diving=false){
-  const orbitSpeed=LARGE.has(a.kind)?.075*(.95+.05*Math.sin(clock*.31)):a.cruise/2.1*(.90+.12*Math.sin(clock*.31+a.seed));
-  a.orbit+=orbitSpeed*a.direction*dt*(diving?.42:1);
   flowTarget(a,dt);
   const p=safePath(a);
   if(!p){metrics.rejectedCandidates++;return;}
-  const inward=passingOffset(a,p,dt)/Math.max(.5,Math.hypot(p.x,p.z)),tx=p.x*(1-inward)+a.offsetX,tz=p.z*(1-inward)+a.offsetZ,tx0=a.x,tz0=a.z;
-  const turn=clamp(shortest(a.yaw,p.yaw)*(1-Math.exp(-dt*4.4)),-dt*.36,dt*.36),yaw=a.yaw+turn;
-  let v=safeVolume(a,tx,tz,yaw),x=tx,z=tz;
-  if(!v){
-   // A wider imported swimmer may reach the inner edge of a passing lane.
-   // Project only the unavailable part of its requested drift back towards
-   // the safe route, rather than jumping all the way to that route.
-   let low=0,high=1;v=p.volume;
-   for(let i=0;i<12;i++){
-    const amount=(low+high)/2,test=safeVolume(a,mix(p.x,tx,amount),mix(p.z,tz,amount),yaw);
-    if(test&&test.high-test.low>.006){low=amount;v=test;}else high=amount;
-   }
-   x=mix(p.x,tx,low);z=mix(p.z,tz,low);
-  }
-  const distance=Math.hypot(x-a.x,z-a.z),travel=(a.cruise+.18)*dt;
-  if(distance>travel){x=mix(a.x,x,travel/distance);z=mix(a.z,z,travel/distance);}
-  const from={x:a.x,z:a.z,yaw:a.yaw},to={x,z,yaw};
-  // Sample the whole short movement and turn, including all four footprint
-  // corners. If a changing water/shore constraint rejects it, trim smoothly.
-  v=sweptVolume(a,from,to);
+  const tx0=a.x,tz0=a.z;
+  const from={x:a.x,z:a.z,yaw:a.yaw},to={x:p.x,z:p.z,yaw:p.yaw};
+  let v=sweptVolume(a,from,to);
   for(let trim=0;!v&&trim<6;trim++){
    to.x=mix(from.x,to.x,.5);to.z=mix(from.z,to.z,.5);to.yaw=from.yaw+shortest(from.yaw,to.yaw)*.5;
    v=sweptVolume(a,from,to);metrics.sweptTrims++;
   }
   if(!v)return;
-  a.x=x=to.x;a.z=z=to.z;a.yaw=to.yaw;
+  const x=a.x=to.x,z=a.z=to.z;a.yaw=to.yaw;a.orbit=p.phase;
+  a.trafficOffset=a.steer;
   const whale=a.kind==='whaleShark';
   let desiredY=(DEPTH_Y[a.kind]??.07)+(hash(a.seed+4)-.5)*(whale?.006:.05)+Math.sin(clock*.55+a.seed)*(whale?.003:.012);
   desiredY=clamp(desiredY,v.low,v.high);
-  if(diving)a.y=mix(a.entryY,desiredY,smooth(a.age/.73));
+  if(a.phase==='gliding'){
+   const progress=clamp(a.age/4.8,0,1);
+   const lift=Math.sin(Math.PI*progress)**2;
+   const peak=Math.min(.028,v.high-.068);
+   a.y=clamp(mix(mix(v.low,desiredY,smooth(progress)),peak,lift),v.low,v.high);
+  }else if(diving)a.y=mix(a.entryY,desiredY,smooth(a.age/.73));
   else a.y=clamp(mix(a.y,desiredY,1-Math.exp(-dt*2.6)),v.low,v.high);
   a.speed=dt>0?Math.min(.55,Math.hypot(x-tx0,z-tz0)/dt):a.cruise;
  }
@@ -359,6 +315,9 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   if(a.phase==='queued')return;
   advanceModelTransition(a,dt);
   a.age+=dt;
+  if(!a.isShore&&(a.phase==='air'||a.phase==='falling')){
+   const p=path(a);a.x=p.x;a.z=p.z;a.yaw=p.yaw;a.orbit=p.phase;
+  }
   if(a.phase==='air'){
    a.root.scale.setScalar(smooth(a.age/.16));
    if(a.age>=.19){a.phase='falling';a.age=0;}
@@ -366,6 +325,8 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
    const gravity=a.isShore?2.5:3.5;a.fallVelocity+=gravity*dt;a.y-=a.fallVelocity*dt;
    const target=a.isShore?a.home.y:absoluteSurface(a.x,a.z)+a.bounds.halfHeight;
    if(a.y<=target){a.y=target;land(a);}
+  }else if(a.phase==='gliding'){
+   swim(a,dt);if(a.age>=4.8){a.phase='swimming';a.age=0;}
   }else if(a.phase==='diving'){
    swim(a,dt,true);if(a.age>=.73){a.phase='swimming';a.age=0;}
   }else if(a.phase==='swimming')swim(a,dt);
@@ -384,9 +345,10 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   if(!a.isShore&&(a.phase==='diving'||a.phase==='swimming')){
    a.root.rotation.z=(a.phase==='diving'?-.10*Math.sin(Math.min(1,a.age/.73)*Math.PI):0)+Math.sin(clock*.65+a.seed)*(a.kind==='whaleShark'?0:.009);
   }
-  a.model.animate(clock+a.seed*.17,a.speed);
+  a.model.animate(clock+a.seed*.17,a.speed);traffic.updateBox(a);
  }
  function updateParticleMesh(){
+  if(!droplets.visible&&!particles.some(p=>p.life>0))return 0;
   let alive=0;
   for(let i=0;i<particleLimit;i++){
    const p=particles[i];if(p.life>0){alive++;const s=p.size*Math.min(1,p.life/.12);dummy.position.set(p.x,p.y,p.z);dummy.scale.set(s,s*(p.water?1.3:.7),s);}else{dummy.position.set(0,-2,0);dummy.scale.setScalar(0);}
@@ -409,22 +371,24 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
   const count=Math.min(4,Math.max(1,Math.ceil(dt/(1/30)))),sub=dt/count;
   for(let n=0;n<count;n++){
    clock+=sub;
+   traffic.forecast(sub);
    for(const a of actors.values())updateActor(a,sub);
+   traffic.audit();
    for(const p of particles)if(p.life>0){p.life-=sub;p.vy-=(p.water?2.0:.8)*sub;p.x+=p.vx*sub;p.y+=p.vy*sub;p.z+=p.vz*sub;if(p.y<bedHeight(p.x,p.z)+.004)p.life=0;}
   }
   updateParticleMesh();
  }
  function stable(a){
   advanceModelTransition(a,0,true);
-  if(a.phase==='queued')chooseOuterGap(a);
+  traffic.reset(a);
   a.trafficOffset=0;
   a.flowX=a.flowZ=a.flowPush=a.offsetX=a.offsetZ=a.avoidX=a.avoidZ=0;a.age=0;a.fallVelocity=0;a.entered=true;a.root.visible=true;a.root.scale.setScalar(1);
   if(a.isShore){a.x=a.home.x;a.z=a.home.z;a.y=a.home.y;a.phase='shore';}
   else{
-   let p=safePath(a);for(let i=0;!p&&i<24;i++){a.orbit+=TAU/24;p=safePath(a);}if(!p)return;
-   a.x=p.x;a.z=p.z;a.yaw=p.yaw;a.y=clamp((DEPTH_Y[a.kind]??.07)+(hash(a.seed+4)-.5)*(a.kind==='whaleShark'?.006:.05),p.volume.low,p.volume.high);a.phase='swimming';
+   const p=safePath(a);if(!p)return;
+   a.x=p.x;a.z=p.z;a.yaw=p.yaw;a.orbit=p.phase;a.y=clamp((DEPTH_Y[a.kind]??.07)+(hash(a.seed+4)-.5)*(a.kind==='whaleShark'?.006:.05),p.volume.low,p.volume.high);a.phase='swimming';
   }
-  a.root.position.set(a.x,a.y,a.z);a.root.rotation.set(0,a.yaw,0);if(a.isShore)a.root.quaternion.copy(shoreSupport(a,a.x,a.z).quaternion);a.speed=0;a.model.animate(clock+a.seed*.17,0);
+  a.root.position.set(a.x,a.y,a.z);a.root.rotation.set(0,a.yaw,0);if(a.isShore)a.root.quaternion.copy(shoreSupport(a,a.x,a.z).quaternion);a.speed=0;a.model.animate(clock+a.seed*.17,0);traffic.updateBox(a);
  }
  function resetMotion(){if(disposed)return;queue.length=0;spawnClock=0;clearParticles();for(const a of actors.values())stable(a);}
  function replay(){
@@ -433,7 +397,7 @@ export function createMarineLife(parent,{bedHeight,waterLevel=.38,extent=5.6,sam
  }
  function getState(){
   const phaseCounts={},counts={};for(const a of actors.values()){phaseCounts[a.phase]=(phaseCounts[a.phase]||0)+1;counts[a.kind]=(counts[a.kind]||0)+1;}
-  return {level,count:actors.size,totalCount:actors.size,targetCount:MARINE_LEVELS[Math.round(level*2)].count,activeCount:actors.size-queue.length,active:actors.size-queue.length,queued:queue.length,species:{...counts},counts:{...counts},phaseCounts,particles:particles.filter(p=>p.life>0).length,budget:{actors:33,particles:particleLimit,spawnPerFrame:1,spawnIntervalRange:[.035,.195],queuedWindowTarget:2.6},clock,frameCount,metrics:{...metrics},actors:[...actors.values()].map(a=>({id:a.id,kind:a.kind,label:names[a.kind],phase:a.phase,position:{x:a.x,y:a.y,z:a.z},yaw:a.yaw,speed:a.speed,bounds:{...a.bounds},isShore:a.isShore,orbit:a.orbit,age:a.age,queuedAt:a.queuedAt,modelSource:a.model.source||'procedural',modelScale:a.modelScale??1,modelTransition:!!a.modelTransition,animationClip:a.model.animationClip||null,trafficOffset:a.trafficOffset,flow:{x:a.flowX,z:a.flowZ,speed:a.flowPush,offset:Math.hypot(a.offsetX,a.offsetZ)},visible:a.root.visible})),whaleAsset:{registered:!!whaleAsset,lastError:lastAssetError},assets:Object.fromEntries([...registeredAssets].map(([kind,r])=>[kind,{registered:!!r.asset,source:r.asset?.source||null,variants:r.variants?[...r.variants]:null,lastError:r.lastError}])),resources:{aquatic:aquatic.getStats?.()||{},shore:shore.getStats?.()||{}},disposed};
+  return {collision:traffic.state(),level,count:actors.size,totalCount:actors.size,targetCount:MARINE_LEVELS[Math.round(level*2)].count,activeCount:actors.size-queue.length,active:actors.size-queue.length,queued:queue.length,species:{...counts},counts:{...counts},phaseCounts,particles:particles.filter(p=>p.life>0).length,budget:{actors:33,particles:particleLimit,spawnPerFrame:1,spawnIntervalRange:[.035,.195],queuedWindowTarget:2.6},clock,frameCount,metrics:{...metrics},actors:[...actors.values()].map(a=>({id:a.id,kind:a.kind,label:names[a.kind],phase:a.phase,position:{x:a.x,y:a.y,z:a.z},yaw:a.yaw,speed:a.speed,bounds:{...a.bounds},isShore:a.isShore,orbit:a.orbit,age:a.age,queuedAt:a.queuedAt,modelSource:a.model.source||'procedural',modelScale:a.modelScale??1,modelTransition:!!a.modelTransition,animationClip:a.model.animationClip||null,trafficOffset:a.trafficOffset,flow:{x:a.flowX,z:a.flowZ,speed:a.flowPush,offset:Math.hypot(a.offsetX,a.offsetZ)},visible:a.root.visible})),whaleAsset:{registered:!!whaleAsset,lastError:lastAssetError},assets:Object.fromEntries([...registeredAssets].map(([kind,r])=>[kind,{registered:!!r.asset,source:r.asset?.source||null,variants:r.variants?[...r.variants]:null,lastError:r.lastError}])),resources:{aquatic:aquatic.getStats?.()||{},shore:shore.getStats?.()||{}},disposed};
  }
  function dispose(){if(disposed)return;disposed=true;queue.length=0;for(const a of actors.values())releaseModel(a.model);actors.clear();root.removeFromParent();aquatic.dispose();shore.dispose();particleGeometry.dispose();particleMaterial.dispose();}
  updateParticleMesh();

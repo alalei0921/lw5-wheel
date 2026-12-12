@@ -1,3 +1,4 @@
+import {finishRig} from './reef-finish.js';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
@@ -247,6 +248,7 @@ export function prepareMarineAsset(kind,gltf){
  // loader or changed normalization. The complete animation envelope is baked.
  const mixer=new T.AnimationMixer(template);mixer.clipAction(clip).play();mixer.setTime(0);display.apply(0);updateSkin(template,bodies);const firstPose=new T.Box3();expandVertices(firstPose,bodies);
  if(firstPose.min.x< -spec.bounds.length/2||firstPose.max.x>spec.bounds.length/2||firstPose.min.y< -spec.bounds.halfHeight||firstPose.max.y>spec.bounds.halfHeight||firstPose.min.z< -spec.bounds.width/2||firstPose.max.z>spec.bounds.width/2){mixer.stopAllAction();mixer.uncacheRoot(template);throw new Error(`Verified ${kind} envelope does not contain its first pose`);}
+ finishRig(kind,bodies,spec.bounds);
  mixer.stopAllAction();mixer.uncacheRoot(template);template.updateMatrixWorld(true);
  const shared=collectResources(template),instances=new Set(),credit=Object.freeze({...gltf.parser?.json?.asset?.extras}),bounds=Object.freeze({...spec.bounds});
  const sampling=Object.freeze({mode:'offline-verified',clip:clip.name,duration:clip.duration,sampleHz:spec.sampleHz,samples:spec.samples,vertices:spec.vertices,vertexSamples:spec.vertexSamples,margin:BOUNDS_MARGIN,nativeMin:[...spec.nativeMin],nativeMax:[...spec.nativeMax],uniformScale:spec.uniformScale,headingRotation:spec.headingRotation,displaySize:[...spec.displaySize],sha256:spec.sha256,rootMotion:spec.rootMotion||null});

@@ -27,3 +27,25 @@ button,input,select,textarea{font:inherit}input,select,textarea{width:100%;min-w
 .about-link{display:block;margin:14px 0 0;padding:6px 0;border:0;background:none;color:var(--muted,#809481);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.about-link:focus-visible{outline:2px solid #708c78;outline-offset:4px}.journal-about{width:min(620px,calc(100vw - 28px));height:min(680px,calc(100dvh - 40px));padding:0;border:1px solid #d6dfce;border-radius:20px;background:#f8f5ed;color:#405d50}.journal-about::backdrop{background:#27463d75}.about-header{height:65px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid #dce3d4}.about-header h2{font-size:17px;margin:0}.journal-about iframe{display:block;border:0;width:100%;height:calc(100% - 65px);background:#f8f5ed}
 
 .rating-input select{width:100%;max-width:12rem;min-height:42px;font:inherit;}
+
+/* The same canvas grows into the viewer. No reload or separate WebGL context. */
+.page-shell.is-expanded{grid-template-rows:minmax(0,1fr) 0;gap:0;max-width:1680px}
+.page-shell.is-expanded #ratings-scroll{visibility:hidden;padding:0}
+#expand-stage{position:absolute;right:13px;bottom:13px;display:grid;place-items:center;z-index:3;border:1px solid #fffeebae;background:#fffcf0cf;color:#28554f;border-radius:50%;width:38px;height:38px;box-shadow:0 3px 13px #16473c17;backdrop-filter:blur(10px)}
+#expand-stage[hidden],#expand-stage .close,.is-expanded #expand-stage .open{display:none}
+.is-expanded #expand-stage .close{display:block}
+.scene-toolbar .panel-actions button{min-height:36px;font-size:12px;font-weight:500;color:#3c695c;padding:7px 14px;border:1px solid #c8d7ce;background:#fcfbf5}
+.scene-toolbar .panel-actions button[aria-pressed=true],.scene-toolbar .panel-actions #reset{background:#345f54;color:#fffdf2;border-color:#345f54}
+.scene-toolbar .panel-actions button:disabled{opacity:.53}
+.scene-toolbar .gestures{color:#637e70;letter-spacing:.1px}
+#scene-stage header{max-width:calc(100% - 120px)}
+#scene-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:700px){
+ .scene-toolbar{gap:3px;padding:7px 0 4px}
+ .scene-toolbar .gestures{font-size:9px;letter-spacing:0;flex-shrink:0}
+ .scene-toolbar .panel-actions{gap:4px;flex-shrink:0}
+ .scene-toolbar .panel-actions button{padding:7px 10px;font-size:11px}
+}
+@media(max-width:370px){.scene-toolbar .panel-actions button{font-size:10px;padding:6px 7px}.scene-toolbar .gestures{font-size:8px}.scene-toolbar .panel-actions{gap:3px}}
+@media(max-width:315px){.scene-toolbar .gestures{display:none}.panel-actions{margin:auto}}
+@media(max-height:500px){.scene-toolbar .panel-actions button{min-height:30px;padding:5px 10px}.scene-toolbar .gestures br{display:block}#expand-stage{bottom:7px;right:10px;width:32px;height:32px}}

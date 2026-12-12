@@ -1,4 +1,4 @@
-const CACHE = 'lw5-home-v101-steady';
+const CACHE = 'lw5-home-v102-island';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
@@ -86,6 +86,8 @@ const ASSETS = [
   './islands/buildings.js',
   './islands/caustics.js',
   './islands/characters.js',
+  './islands/breach.js',
+  './islands/offshore.js',
   './islands/coconut-effects.js',
   './islands/dynamics.js',
   './islands/gestures.js',
@@ -101,6 +103,9 @@ const ASSETS = [
   './islands/ratings-state.js',
   './islands/scene-layout.js',
   './islands/scene.js',
+  './islands/reef-finish.js',
+  './islands/reef-traffic.js',
+  './islands/spray.js',
   './islands/shaders.js',
   './islands/shore-models.js',
   './islands/star-rating.css',
