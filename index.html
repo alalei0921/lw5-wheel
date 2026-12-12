@@ -14,7 +14,7 @@
   (() => {
     try {
       const url = new URL(location.href)
-      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html') || url.pathname.endsWith('/duo.html')) {
+      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html') || url.pathname.endsWith('/duo.html') || url.pathname.endsWith('/connect.html')) {
         localStorage.removeItem('lw5.home.layout.v1')
         url.searchParams.delete('home')
         if (url.href !== location.href) history.replaceState(history.state, '', url)
@@ -930,7 +930,7 @@
   <script defer src="./shared/elevator-v1.js?ui=98"></script>
   <script defer src="./shared/particle-light-v1.js"></script>
   <script defer src="./shared/scene-depth-v1.js"></script>
-  <link rel="stylesheet" href="./felt/home.css?ui=99">
+  <link rel="stylesheet" href="./felt/home.css?ui=100">
   <script defer src="./felt/home.js?ui=99"></script>
   <script defer src="./felt/sleep.js"></script>
   <script defer src="./felt/shades.js?ui=99"></script>
@@ -1084,12 +1084,16 @@
       </div>
       <nav class="top" aria-label="首页选项">
         <a class="sky-btn classic-link" aria-label="切换到旧版" href="./classic.html">旧版</a>
-        <button type="button" class="sky-btn" id="homeConnection" data-state="checking" aria-label="正在连接家庭中控" aria-live="polite">
+        <button type="button" class="sky-btn" id="homeConnection" data-state="checking" aria-label="正在连接家庭中控">
           <span aria-hidden="true">•••</span>
           <svg aria-hidden="true" class="i connected" viewBox="0 0 24 24"><path d="M2 8.6a15 15 0 0 1 20 0M5.6 12.4a9.9 9.9 0 0 1 12.8 0m-9.6 3.8a4.9 4.9 0 0 1 6.4 0"/><circle cx="12" cy="20" r=".7"/></svg>
           <svg aria-hidden="true" class="i disconnected" viewBox="0 0 24 24"><path d="M3 3l18 18M2 8.6q1.1-1 2.4-1.6m4.9-1.9Q16 4 22 8.6M5.6 12.4Q7 11.1 9 10.7m5.3-.3q2.5.4 4.1 2m-9.6 3.8q2.3-1.9 5.1-.8"/><circle cx="12" cy="20" r=".7"/></svg>
         </button>
         <button type="button" class="sky-btn" id="updateBtn" aria-label="一键更新">一键更新</button>
+        <div id="connectionNote" hidden>
+          <span id="connectionText" role="status"></span>
+          <a id="connectionDirect" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" hidden>家庭直连<svg aria-hidden="true" class="i"><use href="#i-next"/></svg></a>
+        </div>
       </nav>
     </header>
   </section>
@@ -1145,7 +1149,7 @@
   </div>
 
   <script src="./shared/local-control-v1.js"></script>
-  <script src="./felt/connection.js?ui=99"></script>
+  <script src="./felt/connection.js?ui=100"></script>
   <script>
     // Register PWA service worker
     (function(){

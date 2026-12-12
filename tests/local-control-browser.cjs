@@ -55,24 +55,36 @@ test('classic and visual fixtures never probe on open; normal home only checks t
   }
 });
 
-test('an unrelated service cannot mark the home online; reconnect only repeats read-only pings',async()=>{
+test('the home retries an unverified service each second and visibly responds to a tap without commanding devices',{timeout:15000},async()=>{
   const s=await setup({winner:null});
   try {
     const probes=[];
-    let valid=false;
     await s.context.route('**/api/ping?**',route=>{
       const req=route.request(),url=new URL(req.url());
       assert.equal(req.method(),'GET');assert(knownOrigins.includes(url.origin));
       assert.equal(req.postData(),null);probes.push(url.origin);
-      return route.fulfill({json:{ok:true,service:valid?'lw5-local-control':'not-the-bridge'},headers:{'access-control-allow-origin':s.base}});
+      return route.fulfill({json:{ok:true,service:probes.length>9?'lw5-local-control':'not-the-bridge'},headers:{'access-control-allow-origin':s.base}});
     });
+    const button=s.page.locator('#homeConnection'), message=s.page.locator('#connectionText');
     await s.page.goto(s.base+'/');
-    await s.page.locator('#homeConnection[data-state="offline"]').waitFor();
-    assert.deepEqual(probes.slice().sort(),knownOrigins.slice().sort());
-    valid=true;
-    await s.page.locator('#homeConnection').click();
+    await s.page.locator('#homeConnection[data-indicator="retrying"]').waitFor();
+    assert.equal(await message.innerText(),'每秒重试中');
+    assert(await s.page.locator('#connectionDirect').isVisible());
+    // Wait through two automatic retries before making the controller available.
     await s.page.locator('#homeConnection[data-state="online"]').waitFor();
-    assert.deepEqual(probes.slice(3).sort(),knownOrigins.slice().sort());
+    assert.equal(probes.length,12);
+    for(let i=0;i<probes.length;i+=3)assert.deepEqual(probes.slice(i,i+3).sort(),knownOrigins.slice().sort());
+    const afterSuccess=probes.length;
+    await s.page.waitForTimeout(1200);
+    assert.equal(probes.length,afterSuccess);
+    await button.tap();
+    await s.page.waitForTimeout(190);
+    assert.equal(await message.innerText(),'正在连接…');
+    assert(await message.isVisible());
+    assert(!await s.page.locator('#connectionDirect').isVisible());
+    await s.page.locator('#homeConnection[data-indicator=online]').waitFor();
+    assert.equal(await message.innerText(),'已连接中控');
+    assert.equal(probes.length,afterSuccess+3);
     assert.deepEqual(s.navigations,[]);assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
 });

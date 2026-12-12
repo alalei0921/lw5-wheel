@@ -72,7 +72,9 @@ test('felt warm-up is read-only; a trusted lights tap shares the three pending p
     assert.deepEqual(s.navigations,[]);
     assert.equal(await s.page.evaluate(()=>window.__lightsUUIDs.length),0);
     assert(await s.page.locator('#lightsOnDialog').isHidden());
-    await s.page.locator('#lightsOnLaunch').click();
+    // Tap inside the pending 3.5 s round, without waiting for animated layout stability.
+    const box=await s.page.locator('#lightsOnLaunch').boundingBox();
+    await s.page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
     await s.page.locator('#lightsOnDialog[open]').waitFor();
     assert.equal(await s.page.evaluate(()=>window.__lightsUUIDs.length),1);
     await s.release();

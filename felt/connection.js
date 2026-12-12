@@ -5,18 +5,38 @@
   const local = window.LW5LocalControl
   if (!button || !local || new URL(location.href).searchParams.get('visual-test') === '1') return
 
-  const labels = {
-    checking: '正在检查家庭中控连接',
-    online: '上次检查已连接家庭中控，点按重新检查',
-    offline: '暂未确认家庭中控连接，点按重试'
-  }
-  const lifetime = 15000
+  const note = document.querySelector('#connectionNote')
+  const text = document.querySelector('#connectionText')
+  const direct = document.querySelector('#connectionDirect')
+  const canSwitch = direct && new URL(direct.href).origin !== location.origin
+  const lifetime = 15000, interval = 1000
   let recent = null, current = null, away = false
+  let retryTimer, feedbackTimer, hideTimer, holding = false, retrying = false
 
-  function show(state) {
-    button.dataset.state = state
-    button.title = labels[state]
-    button.setAttribute('aria-label', labels[state])
+  function render() {
+    const online = button.dataset.state === 'online'
+    const visual = !available() ? 'paused' : holding ? 'checking' :
+      online ? 'online' : retrying ? 'retrying' : 'checking'
+    const message = {
+      checking:'正在连接…', online:'已连接中控', retrying:'每秒重试中', paused:'网络离线，等待联网'
+    }[visual]
+    button.dataset.indicator = visual
+    button.title = '家庭中控，' + message + '，点按重新检查'
+    button.setAttribute('aria-label', button.title)
+    if (!note) return
+    clearTimeout(hideTimer)
+    if (text.textContent !== message) text.textContent = message
+    direct.hidden = !canSwitch || visual !== 'retrying'
+    note.hidden = away || document.hidden
+    if (visual === 'online') hideTimer = setTimeout(() => { note.hidden = true }, 2200)
+  }
+  // A local reply or a browser refusal can arrive before the very next frame.
+  // Hold only the visible feedback, never a consumer's verified result.
+  function feedback() {
+    clearTimeout(feedbackTimer)
+    holding = true
+    render()
+    feedbackTimer = setTimeout(() => { holding = false; render() }, 800)
   }
   function available() {
     return !away && !document.hidden && navigator.onLine !== false
@@ -30,15 +50,32 @@
     current = null
     if (!available() || !fresh(probe.start, local.timeoutMs) || !local.origins.includes(origin)) origin = null
     recent = origin ? {origin, time: Date.now()} : null
-    show(origin ? 'online' : 'offline')
+    button.dataset.state = origin ? 'online' : 'offline'
+    retrying = !origin && available()
+    render()
+    if (retrying) {
+      // Keep a one-second cadence without overlapping a slow identity check.
+      // Only discover() can be scheduled. Never retain a device command here.
+      const elapsed = Math.max(0, Date.now() - probe.start)
+      retryTimer = setTimeout(() => {
+        if (available() && !current && !recent) discover()
+      }, interval - elapsed % interval)
+    }
     for (const done of probe.waiting) done(origin)
   }
   function invalidate() {
+    clearTimeout(retryTimer)
+    clearTimeout(feedbackTimer)
+    holding = retrying = false
     recent = null
-    if (!current) return show('offline')
-    const probe = current
-    probe.controller.abort()
-    finish(probe, null)
+    if (current) {
+      const probe = current
+      current = null
+      probe.controller.abort()
+      for (const done of probe.waiting) done(null)
+    }
+    button.dataset.state = 'offline'
+    render()
   }
   function discover({signal} = {}) {
     if (signal?.aborted || !available()) return Promise.resolve(null)
@@ -49,8 +86,10 @@
     }
     if (current && !fresh(current.start, local.timeoutMs)) invalidate()
     if (!current) {
+      clearTimeout(retryTimer)
       recent = null
-      show('checking')
+      button.dataset.state = 'checking'
+      render()
       const probe = {controller: new AbortController(), start: Date.now(), waiting: new Set()}
       current = probe
       local.discover({signal: probe.controller.signal}).then(
@@ -68,7 +107,10 @@
       }
       function cancel() {
         done(null)
-        if (current === probe && !probe.waiting.size) invalidate()
+        if (current === probe && !probe.waiting.size) {
+          probe.controller.abort()
+          finish(probe, null)
+        }
       }
       probe.waiting.add(done)
       signal?.addEventListener('abort', cancel, {once: true})
@@ -76,6 +118,7 @@
   }
   function check() {
     if (!available()) return invalidate()
+    feedback()
     if (current && fresh(current.start, local.timeoutMs)) return
     recent = null
     discover()
