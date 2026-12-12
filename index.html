@@ -14,7 +14,7 @@
   (() => {
     try {
       const url = new URL(location.href)
-      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html')) {
+      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html') || url.pathname.endsWith('/duo.html')) {
         localStorage.removeItem('lw5.home.layout.v1')
         url.searchParams.delete('home')
         if (url.href !== location.href) history.replaceState(history.state, '', url)
@@ -930,9 +930,10 @@
   <script defer src="./shared/elevator-v1.js?ui=98"></script>
   <script defer src="./shared/particle-light-v1.js"></script>
   <script defer src="./shared/scene-depth-v1.js"></script>
-  <link rel="stylesheet" href="./felt/home.css">
-  <script defer src="./felt/home.js"></script>
+  <link rel="stylesheet" href="./felt/home.css?ui=99">
+  <script defer src="./felt/home.js?ui=99"></script>
   <script defer src="./felt/sleep.js"></script>
+  <script defer src="./felt/shades.js?ui=99"></script>
 </head>
 <body class="home-page felt-home">
   <dialog class="elevator-dialog" id="elevatorDialog" aria-labelledby="elevatorTitle" aria-describedby="elevatorDetail">
@@ -956,12 +957,20 @@
     </div>
   </dialog>
   <dialog id="toolboxDialog" class="toolbox-dialog" aria-labelledby="toolboxTitle">
-    <div class="toolbox-head"><div><h2 id="toolboxTitle">工具箱</h2><p>四个熟悉的小工具</p></div><button id="toolboxClose" type="button" aria-label="关闭工具箱" autofocus>×</button></div>
+    <div class="toolbox-head"><div><h2 id="toolboxTitle">工具箱</h2></div><a class="home-lan" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" aria-label="在家庭 Wi-Fi 上打开中控直连首页">家庭直连 <svg class="i"><use href="#i-next"/></svg></a><button id="toolboxClose" type="button" aria-label="关闭工具箱" autofocus>×</button></div>
     <div class="toolbox-grid">
       <button class="toolbox-item peach" type="button" data-tool="wheel"><img src="./felt/wheel.webp" alt="" loading="lazy"><b>美食转盘</b></button>
       <button class="toolbox-item mint" type="button" data-tool="stock"><img src="./felt/stock.webp" alt="" loading="lazy"><b>仓储管理</b></button>
       <button class="toolbox-item rose" type="button" data-tool="conflict"><img src="./felt/conflict.webp" alt="" loading="lazy"><b>分歧终端机</b></button>
       <a class="toolbox-item aqua" id="islandsOpen" data-tool="islands" href="./islands/"><img src="./felt/islands.webp" alt="" loading="lazy"><b>海岛手记</b></a>
+      <button class="toolbox-item peach" type="button" data-tool="travel" data-go="travel" aria-label="打开旅行备忘录"><img src="./felt/travel.webp" alt=""><b>去玩咯</b></button>
+      <button class="toolbox-item mint" type="button" data-go="supplement" id="supplementLaunch" aria-label="打开每日补剂打卡" aria-haspopup="dialog" aria-controls="supplementDialog"><img src="./felt/supplement.webp" alt=""><b>补剂打卡</b></button>
+    </div>
+    <div class="keepsakes">
+      <button type="button" id="startOrbit"><svg class="i"><use href="#i-orbit"/></svg>旋转星云</button>
+      <a href="./smart-home/lights-demo.html"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>黑洞动画</a>
+      <button type="button" id="musicBtn" data-go="music" aria-label="播放背景音乐" aria-pressed="false"><svg class="i"><use href="#i-music"/></svg>背景音乐</button>
+      <button type="button" id="theme" aria-haspopup="dialog"><svg class="i"><use href="#i-moon"/></svg>时段布景</button>
     </div>
   </dialog>
   <dialog class="lights-on-dialog" id="lightsOnDialog" aria-labelledby="lightsOnTitle" aria-describedby="lightsOnDetail">
@@ -1045,12 +1054,15 @@
       <img class="panorama day" id="skyImage" width="1402" height="1122" alt="两只小宝蛋在家门口的草地上" fetchpriority="high">
       <img class="panorama kiss" src="./felt/kiss.webp" width="1402" height="1122" alt="">
       <div class="fireflies" aria-hidden="true"></div>
-      <button class="sky" id="sunPress" data-go="orbit" aria-label="旋转星云控制灯光"><img src="./felt/sun.webp" alt=""><img class="moon" src="./felt/moon.webp" alt=""></button>
       <button class="touch orange" data-pet="0" aria-label="摸摸橙色小宝蛋"></button>
       <button class="touch bow" data-pet="1" aria-label="摸摸蝴蝶结小宝蛋"></button>
-      <button class="touch cottage" data-go="theme" aria-label="小屋切换昼夜"></button>
+      <button class="touch cottage" type="button" id="houseLaunch" aria-label="小房子，打开智能家居" aria-expanded="false" aria-controls="houseDialog" aria-haspopup="dialog">
+        <span>家居<svg class="i"><use href="#i-next"/></svg></span>
+      </button>
       <div class="reply" role="status"></div>
     </div>
+    <div class="clouds" aria-hidden="true"><img src="./felt/balloon.webp" alt=""></div>
+    <button class="sky" id="sunPress" data-go="orbit" aria-label="旋转星云控制灯光"><img src="./felt/sun.webp" alt=""><img class="moon" src="./felt/moon.webp" alt=""></button>
     <header>
       <div class="brand">
         <h1><span class="visually-hidden">Lw&amp;5之家</span>
@@ -1071,69 +1083,47 @@
         <button type="button" id="sceneTime" aria-label="查看时段布景"><time id="today"></time></button>
       </div>
       <nav class="top" aria-label="首页选项">
-        <button class="sky-btn" id="musicBtn" data-go="music" aria-label="播放背景音乐" aria-pressed="false"><svg class="i"><use href="#i-music"/></svg><i></i></button>
-        <button class="sky-btn" id="theme" type="button" aria-label="切换布景" aria-haspopup="dialog"><svg class="i"><use href="#i-moon"/></svg></button>
         <a class="sky-btn classic-link" aria-label="切换到旧版" href="./classic.html">旧版</a>
+        <button type="button" class="sky-btn" id="homeConnection" data-state="checking" aria-label="正在连接家庭中控" aria-live="polite">
+          <span aria-hidden="true">•••</span>
+          <svg aria-hidden="true" class="i connected" viewBox="0 0 24 24"><path d="M2 8.6a15 15 0 0 1 20 0M5.6 12.4a9.9 9.9 0 0 1 12.8 0m-9.6 3.8a4.9 4.9 0 0 1 6.4 0"/><circle cx="12" cy="20" r=".7"/></svg>
+          <svg aria-hidden="true" class="i disconnected" viewBox="0 0 24 24"><path d="M3 3l18 18M2 8.6q1.1-1 2.4-1.6m4.9-1.9Q16 4 22 8.6M5.6 12.4Q7 11.1 9 10.7m5.3-.3q2.5.4 4.1 2m-9.6 3.8q2.3-1.9 5.1-.8"/><circle cx="12" cy="20" r=".7"/></svg>
+        </button>
+        <button type="button" class="sky-btn" id="updateBtn" aria-label="一键更新">一键更新</button>
       </nav>
     </header>
   </section>
   <div class="blanket">
-    <div class="quick">
-      <button class="quick-btn yellow" id="lightsOnLaunch" aria-haspopup="dialog" aria-controls="lightsOnDialog" aria-label="一键开灯">
-        <span><strong>一键开灯</strong><small id="lightNote">全屋 9 盏灯</small></span>
-        <img src="./felt/light.webp" alt="">
+    <nav class="quick" aria-label="一键操作">
+      <button class="quick-btn yellow" id="lightsOnLaunch" type="button" aria-haspopup="dialog" aria-controls="lightsOnDialog" aria-label="全屋开灯，打开全部 9 盏灯">
+        <span><img src="./felt/light.webp" alt=""></span><strong>全屋开灯</strong>
       </button>
-      <button class="quick-btn blue" id="sleepLaunch" aria-haspopup="dialog" aria-label="一键睡觉，只保留主卧射灯">
-        <span><strong>一键睡觉</strong><small>只留主卧射灯</small></span>
-        <img src="./felt/moon.webp" alt="">
+      <button class="quick-btn blue" id="sleepLaunch" type="button" aria-haspopup="dialog" aria-label="睡觉，只保留主卧射灯">
+        <span><img src="./felt/moon.webp" alt=""></span><strong>睡觉</strong>
       </button>
-    </div>
-    <div class="fastbar">
-      <button id="elevatorLaunch" type="button" aria-label="叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog"><img src="./felt/lift.webp" alt="" loading="lazy">叫电梯 <small>11 楼</small></button>
-      <button id="shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcutSheet"><img src="./felt/heart.webp" alt="" loading="lazy">快捷方式<svg class="i"><use href="#i-next"/></svg></button>
-    </div>
-    <section class="group">
-      <div class="section-title">
-        <h2><svg class="i"><use href="#i-house"/></svg>智能家居</h2>
-        <button class="minor" id="startOrbit"><svg class="i"><use href="#i-orbit"/></svg>星云调光<svg class="i"><use href="#i-next"/></svg></button>
-      </div>
-      <div class="row" id="devices"><a href="./smart-home/hyperion.html" class="entry" data-go="lamp" aria-label="打开高天之光 许珀里翁"><img src="./felt/lamp.webp" alt="" loading="lazy"><span>灯光</span></a>
+      <button class="quick-btn green" id="shadeUp" type="button" aria-haspopup="dialog" aria-controls="shadeDialog" aria-label="客厅和主卧遮阳帘升起">
+        <span><img src="./felt/curtain.webp" alt=""><svg class="i" viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M12 6v13"/></svg></span><strong>遮阳帘升起</strong>
+      </button>
+      <button class="quick-btn green" id="shadeDown" type="button" aria-haspopup="dialog" aria-controls="shadeDialog" aria-label="客厅和主卧遮阳帘降下">
+        <span><img src="./felt/curtain.webp" alt=""><svg class="i" viewBox="0 0 24 24"><path d="M5 12l7 7 7-7M12 18V5"/></svg></span><strong>遮阳帘降下</strong>
+      </button>
+      <button class="quick-btn peach" id="elevatorLaunch" type="button" aria-label="叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog">
+        <span><img src="./felt/lift.webp" alt=""></span><strong>叫电梯</strong>
+      </button>
+    </nav>
+    <nav id="living" aria-label="日常工具">
+      <a class="entry" id="dogCalendarLaunch" data-go="dog" href="./dog-calendar/?v=87" aria-label="打开狗狗日历"><span class="dog-default" aria-hidden="true"></span><img hidden alt=""><span class="dog-refresh-badge" aria-hidden="true" hidden>…</span><span>狗狗日历</span></a>
+      <button type="button" class="entry" data-go="toolbox" id="toolboxLaunch" aria-label="打开工具箱" aria-haspopup="dialog" aria-controls="toolboxDialog" aria-expanded="false"><img src="./felt/toolbox.webp" alt="" loading="lazy"><span>工具箱</span></button>
+      <a class="entry" id="drawdownOpen" target="_top" rel="noreferrer" referrerpolicy="no-referrer" href="https://drawdown-observatory.alalei.chatgpt.site"><img src="./felt/market.webp" alt=""><span>交易观察台</span></a>
+    </nav>
+  </div>
+</main>
+<dialog id="houseDialog" class="felt-dialog" aria-labelledby="houseTitle">
+  <div class="felt-heading"><h2 id="houseTitle"><svg class="i"><use href="#i-house"/></svg>智能家居</h2><button class="felt-close" type="button" aria-label="关闭智能家居" autofocus>×</button></div>
+  <div class="row" id="devices"><a href="./smart-home/hyperion.html" class="entry" data-go="lamp" aria-label="打开高天之光 许珀里翁"><img src="./felt/lamp.webp" alt="" loading="lazy"><span>灯光</span></a>
 <a href="./smart-home/aurora.html" class="entry" data-go="curtain" aria-label="打开黎明女神 欧若拉"><img src="./felt/curtain.webp" alt="" loading="lazy"><span>遮阳帘</span></a>
 <a href="./smart-home/chione.html" class="entry" data-go="air" aria-label="打开雪之宁芙 喀俄涅"><img src="./felt/air.webp" alt="" loading="lazy"><span>空调</span></a>
 <a href="./smart-home/panel-mute.html" class="entry" data-go="mute" aria-label="打开中控静音设置"><img src="./felt/mute.webp" alt="" loading="lazy"><span>中控静音</span></a></div>
-    </section>
-    <div class="stitch"></div>
-    <section class="group">
-      <div class="section-title">
-        <h2><svg class="i"><use href="#i-heart"/></svg>生活日常</h2>
-        <a class="minor" id="drawdownOpen" target="_top" rel="noreferrer" referrerpolicy="no-referrer" href="https://drawdown-observatory.alalei.chatgpt.site"><svg class="i"><use href="#i-trend"/></svg>交易观察台<svg class="i"><use href="#i-next"/></svg></a>
-      </div>
-      <div class="row" id="living"><button type="button" class="entry" data-go="travel" data-tool="travel" aria-label="打开旅行备忘录"><img src="./felt/travel.webp" alt="" loading="lazy"><span>去玩咯</span></button>
-<a class="entry" id="dogCalendarLaunch" data-go="dog" href="./dog-calendar/?v=87" aria-label="打开狗狗日历"><span class="dog-default" aria-hidden="true"></span><img hidden alt=""><span class="dog-refresh-badge" aria-hidden="true" hidden>…</span><span>狗狗日历</span></a>
-<button type="button" class="entry" data-go="supplement" id="supplementLaunch" aria-label="打开每日补剂打卡" aria-haspopup="dialog" aria-controls="supplementDialog"><img src="./felt/supplement.webp" alt="" loading="lazy"><span>补剂打卡</span></button>
-<button type="button" class="entry" data-go="toolbox" id="toolboxLaunch" aria-label="打开工具箱" aria-haspopup="dialog" aria-controls="toolboxDialog" aria-expanded="false"><img src="./felt/toolbox.webp" alt="" loading="lazy"><span>工具箱</span></button></div>
-    </section>
-  </div>
-</main>
-<dialog id="shortcutSheet" class="felt-dialog" aria-labelledby="shortcutTitle">
-  <div class="felt-heading"><h2 id="shortcutTitle">快捷方式</h2><button class="felt-close" type="button" aria-label="关闭快捷方式">×</button></div>
-  <div class="felt-items"><button type="button" data-target="[data-go=lamp]"><img src="./felt/lamp.webp" alt="" loading="lazy">灯光</button>
-<button type="button" data-target="[data-go=curtain]"><img src="./felt/curtain.webp" alt="" loading="lazy">遮阳帘</button>
-<button type="button" data-target="[data-go=air]"><img src="./felt/air.webp" alt="" loading="lazy">空调</button>
-<button type="button" data-target="[data-go=mute]"><img src="./felt/mute.webp" alt="" loading="lazy">中控静音</button>
-<button type="button" data-target="[data-go=travel]"><img src="./felt/travel.webp" alt="" loading="lazy">去玩咯</button>
-<button type="button" data-target="#dogCalendarLaunch"><img src="./felt/dog.webp" alt="" loading="lazy">狗狗日历</button>
-<button type="button" data-target="#supplementLaunch"><img src="./felt/supplement.webp" alt="" loading="lazy">补剂打卡</button>
-<button type="button" data-target="#drawdownOpen"><img src="./felt/market.webp" alt="" loading="lazy">交易观察台</button>
-<button type="button" data-target="[data-tool=wheel]"><img src="./felt/wheel.webp" alt="" loading="lazy">美食转盘</button>
-<button type="button" data-target="[data-tool=stock]"><img src="./felt/stock.webp" alt="" loading="lazy">仓储管理</button>
-<button type="button" data-target="[data-tool=conflict]"><img src="./felt/conflict.webp" alt="" loading="lazy">分歧终端机</button>
-<button type="button" data-target="[data-tool=islands]"><img src="./felt/islands.webp" alt="" loading="lazy">海岛手记</button></div>
-  <div class="shortcut-links">
-    <button type="button" data-target="#sunPress">旋转星云</button>
-    <a href="./smart-home/lights-demo.html">黑洞动画</a>
-    <button type="button" id="updateBtn" aria-label="一键更新">一键更新</button>
-  </div>
 </dialog>
 <dialog id="timeSheet" class="felt-dialog" aria-labelledby="timeHeading">
   <div class="felt-heading"><h2 id="timeHeading">小宝蛋的一天</h2><button class="felt-close" type="button" aria-label="关闭时段选择">×</button></div>
@@ -1155,6 +1145,7 @@
   </div>
 
   <script src="./shared/local-control-v1.js"></script>
+  <script src="./felt/connection.js?ui=99"></script>
   <script>
     // Register PWA service worker
     (function(){
@@ -1800,6 +1791,9 @@
         toolboxLaunch.setAttribute('aria-expanded','false');
         toolboxDialog.close();
       }
+      for (const id of ['supplementLaunch','theme','startOrbit']) {
+        document.getElementById(id).addEventListener('click', () => closeToolbox(false), {capture:true});
+      }
       document.getElementById('toolboxClose').addEventListener('click', () => closeToolbox());
       toolboxDialog.addEventListener('cancel', e => { e.preventDefault(); closeToolbox(); });
       toolboxDialog.addEventListener('click', e => {
@@ -1808,7 +1802,7 @@
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeToolbox();
       });
       toolboxDialog.addEventListener('close', () => {
-        if (!toolboxDialog.open && !currentTool) toolboxLaunch.focus({preventScroll:true});
+        if (!toolboxDialog.open && !currentTool && !document.querySelector('dialog[open]') && !document.body.classList.contains('nebula-active')) toolboxLaunch.focus({preventScroll:true});
       });
 
 

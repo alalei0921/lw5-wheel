@@ -1,11 +1,14 @@
-const CACHE = 'lw5-home-v98-felt';
+const CACHE = 'lw5-home-v99-duo';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
   './index.html',
   './classic.html',
-  './felt/home.js',
-  './felt/home.css',
+  './felt/home.js?ui=99',
+  './felt/connection.js?ui=99',
+  './felt/shades.js?ui=99',
+  './felt/balloon.webp',
+  './felt/home.css?ui=99',
   './felt/sleep.js',
   './felt/air.webp',
   './felt/conflict.webp',
@@ -171,7 +174,7 @@ self.addEventListener('fetch', (event) => {
   // the manifest regression checks that their contents stay interchangeable.
   const relative = key.pathname.slice(scope.pathname.length);
   if (relative === 'felt/time.txt') return;
-  if (relative === 'felt.html') key.pathname = new URL('index.html',scope).pathname;
+  if (relative === 'felt.html' || relative === 'duo.html') key.pathname = new URL('index.html',scope).pathname;
   const sharedThree = relative.match(/^(?:wheel|islands)\/vendor\/(three\.(?:module|core)\.min\.js)$/);
   if (sharedThree) key.pathname = new URL('vendor/' + sharedThree[1], scope).pathname;
   const navigation = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');

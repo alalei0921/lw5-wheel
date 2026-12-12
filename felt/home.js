@@ -36,7 +36,7 @@
       sky.alt=sceneInfo[next][2];sky.src=file
       for(const k of Object.keys(sceneInfo))document.body.classList.toggle(k==='night'?'dusk':k,next===k)
       $('meta[name="theme-color"]').content=sceneInfo[next][1]
-      $('#theme use').setAttribute('href',next==='night'?'#i-sun':'#i-moon')
+      $('#theme use')?.setAttribute('href',next==='night'?'#i-sun':'#i-moon')
       scene=next
     }
     if(!sky.getAttribute('src')){paint();return}
@@ -81,26 +81,47 @@
   window.addEventListener('online',resume)
   window.addEventListener('pageshow',resume)
   document.addEventListener('visibilitychange',resume)
-  $('#shortcuts').onclick=()=>$('#shortcutSheet').showModal()
   for(const button of document.querySelectorAll('.felt-close'))button.onclick=()=>button.closest('dialog').close()
   for(const dialog of document.querySelectorAll('.felt-dialog'))dialog.addEventListener('click',e=>{
     if(e.target!==dialog)return
     const r=dialog.getBoundingClientRect()
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
   })
-  for(const btn of document.querySelectorAll('[data-target]'))btn.onclick=()=>{
-    $('#shortcutSheet').close()
-    $(btn.dataset.target)?.click()
+  $('#startOrbit')?.addEventListener('click',()=>$('#sunPress').click())
+  if($('#toolboxDialog') && ['#toolbox','#orbit'].includes(location.hash)){
+    const to=location.hash
+    history.replaceState(history.state,'',location.pathname+location.search)
+    $(to==='#toolbox'?'#toolboxLaunch':'#sunPress').click()
   }
-  $('#updateBtn').addEventListener('click',()=>$('#shortcutSheet').close())
-  $('#startOrbit').onclick=()=>$('#sunPress').click()
-  $('#sceneTime').onclick=$('#theme').onclick=()=>{refresh();$('#timeSheet').showModal()}
+  for(const trigger of document.querySelectorAll('#sceneTime,#theme')){
+    trigger.onclick=()=>{refresh();$('#timeSheet').showModal()}
+  }
   for(const btn of document.querySelectorAll('[data-scene]'))btn.onclick=()=>{
     selection=btn.dataset.scene
     $('#timeSheet').close()
     refresh()
   }
-  $('.cottage').onclick=()=>{selection=scene==='night'?'spring':'night';refresh()}
+  const house=$('#houseLaunch'), panel=$('#houseDialog')
+  house.onclick=()=>{
+    if(panel.open)return
+    panel.showModal()
+    house.setAttribute('aria-expanded','true')
+    if(media.matches||!panel.animate)return
+    const a=house.getBoundingClientRect(), b=panel.getBoundingClientRect()
+    const x=a.left+a.width/2-b.left-b.width/2, y=a.top+a.height/2-b.top-b.height/2
+    panel.animate([
+      {transform:'translate('+x+'px,'+y+'px) scale(.12)',opacity:0},
+      {transform:'none',opacity:1}
+    ],{duration:340,easing:'cubic-bezier(.18,.75,.16,1.07)'})
+    panel.querySelectorAll('.entry').forEach((el,i)=>el.animate([
+      {opacity:0,transform:'translateY(22px) scale(.63)'},
+      {opacity:1,transform:'translateY(-4px) scale(1.04)',offset:.74},
+      {opacity:1,transform:'none'}
+    ],{duration:310,delay:100+i*62,easing:'ease-out',fill:'backwards'}))
+  }
+  panel.addEventListener('close',()=>house.setAttribute('aria-expanded','false'))
+  $('#supplementDialog')?.addEventListener('close',()=>$('#toolboxLaunch').focus({preventScroll:true}))
+  $('.scene').append($('.fireflies'))
   for(let j=0;j<16;j++){
     const f=document.createElement('b')
     f.style.cssText='left:'+([4,81,45,30,62,92,15,74,38][j%9]+(j>8?4:0))+'%;top:'+([64,66,18,13,26,72,35,11,24,80,54,26,18,15,38,60][j])+'%;animation-delay:-'+(j*.94)+'s;animation-duration:'+(5+j%4)+'s'

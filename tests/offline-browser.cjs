@@ -21,12 +21,14 @@ test('installed PWA opens cached modules offline and preserves local data',async
   const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try{
     const context=await browser.newContext();
+    await context.route('**/*',r=>r.request().method()==='GET'&&r.request().url().startsWith(base)?r.continue():r.abort());
     await context.route('https://cdn.jsdelivr.net/**',r=>r.fulfill({contentType:'text/javascript',body:''}));
     const page=await context.newPage();
     await page.goto(base+'?visual-test=1');
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;localStorage.setItem('ux-offline-check','preserved');});
     await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
     const cachesBefore=await page.evaluate(()=>caches.keys());const currentCache=(await fs.readFile(path.join(root,'sw.js'),'utf8')).match(/const CACHE = '([^']+)'/)[1];assert(cachesBefore.includes(currentCache));
+    await page.locator('#toolboxLaunch').click();
     await page.locator('#supplementLaunch').click();
     await page.locator('#supplementRows [role=switch]').first().click();
     await page.locator('#supplementClose').click();
@@ -40,6 +42,7 @@ test('installed PWA opens cached modules offline and preserves local data',async
     await page.goto(base+'?v=123',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>Boolean(window.LW5UI));
     assert.match(await page.locator('h1').innerText(),/Lw&5之家/);
+    await page.locator('#toolboxLaunch').click();
     await page.locator('#supplementLaunch').click();
     assert.equal(await page.locator('#supplementRows [role=switch]').first().getAttribute('aria-checked'),'true');
     await page.locator('#supplementRows [role=switch]').first().click();

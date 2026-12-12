@@ -11,7 +11,25 @@ test.before(async()=>{
  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 });
 test.after(async()=>{await browser?.close();await new Promise(ok=>server.close(ok));});
-async function setup(){const context=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'}),offsite=[],errors=[];await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base||u.pathname.includes('/api/')){offsite.push(u.origin+u.pathname);return r.abort();}return r.continue();});const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));return {context,page,offsite,errors};}
+async function setup(){
+ const context=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'}),offsite=[],errors=[];
+ await context.route('**/*',r=>{
+  const request=r.request(),u=new URL(request.url());
+  // No requests from setup.html to any bridge. Only the destination homepage can check identity.
+  if(request.method()==='GET'&&/^http:\/\/(?:192\.168\.1\.(?:105|136)|5damidemac-mini\.local):8788\/api\/ping\?ts=\d+$/.test(u.href)){
+   const frame=new URL(request.frame().url());
+   if(frame.origin===base&&frame.pathname==='/'){
+    assert.equal(request.postData(),null);
+    const headers=JSON.stringify(request.headers());
+    assert(!headers.includes(encoded)&&!headers.includes('PRIVATE-QA-ONLY')&&!headers.includes('#'));
+    return r.abort();
+   }
+  }
+  if(u.origin!==base||u.pathname.includes('/api/')){offsite.push(u.origin+u.pathname);return r.abort();}
+  return r.continue();
+ });
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));return {context,page,offsite,errors};
+}
 async function enter(p,value=encoded){await p.goto(base+'/supplements/setup.html#s='+value);await p.locator('#supplementDialog[open]').waitFor();}
 async function close(s){assert.deepEqual(s.offsite,[]);assert.deepEqual(s.errors,[]);await s.context.close();}
 test('one-click private link initializes and opens panel; server receives no fragment, content, or referrer leak',async()=>{

@@ -24,7 +24,7 @@ async function setup({https=false,hold=false,winner='192.168.1.136',stay=false,v
   await context.route('**/*', async route => {
     const request=route.request(),url=new URL(request.url());
     if (url.origin !== base) {
-      if (knownHosts.includes(url.hostname) && url.pathname==='/api/ping' && request.method()==='GET') {
+      if (knownHosts.includes(url.hostname) && url.port==='8788' && url.protocol==='http:' && url.pathname==='/api/ping' && request.method()==='GET') {
         pings.push(request.url());
         if (hold) { pending.push(route); return; }
         return answer(route);
@@ -61,6 +61,27 @@ async function waitFor(predicate) {
   while (!predicate()) { if (Date.now()-start>8000) throw Error('Condition timed out'); await new Promise(resolve=>setTimeout(resolve,20)); }
 }
 function clean(s) { assert.deepEqual(s.forbidden,[]); assert.deepEqual(s.errors,[]); }
+
+test('felt warm-up is read-only; a trusted lights tap shares the three pending probes', async()=>{
+  const s=await setup({hold:true});
+  try {
+    await s.page.goto(s.base+'/');
+    await waitFor(()=>s.pings.length>=3);
+    assert.deepEqual(s.pings.map(u=>new URL(u).hostname).sort(),[...knownHosts].sort());
+    await s.page.locator('#lightsOnLaunch').evaluate(button=>button.click());
+    assert.deepEqual(s.navigations,[]);
+    assert.equal(await s.page.evaluate(()=>window.__lightsUUIDs.length),0);
+    assert(await s.page.locator('#lightsOnDialog').isHidden());
+    await s.page.locator('#lightsOnLaunch').click();
+    await s.page.locator('#lightsOnDialog[open]').waitFor();
+    assert.equal(await s.page.evaluate(()=>window.__lightsUUIDs.length),1);
+    await s.release();
+    await s.page.waitForURL('http://192.168.1.136:8788/lights-on#start=*');
+    assert.equal(s.navigations.length,1);
+    assert.equal(s.pings.length,3,'a single discovery batch serves warm-up and the tap');
+    clean(s);
+  } finally {await s.context.close();}
+});
 
 test('home removes the preview shortcut while the bulb dialog preview cancels its outstanding handoff', async () => {
   const s = await setup({hold:true});
@@ -204,13 +225,16 @@ test('bulb stays aligned with sleep mode, avoids other launchers, and modal is u
     try {
       await s.page.goto(s.base+'/?visual-test=1');
       await s.page.locator('#lightsOnLaunch').scrollIntoViewIfNeeded();
-      const boxes=await s.page.evaluate(()=>Object.fromEntries(['lightsOnLaunch','sleepLaunch','supplementLaunch','toolboxLaunch','elevatorLaunch'].map(id=>{
+      const boxes=await s.page.evaluate(()=>Object.fromEntries(['lightsOnLaunch','sleepLaunch','shadeUp','shadeDown','toolboxLaunch','elevatorLaunch'].map(id=>{
         const r=document.getElementById(id).getBoundingClientRect();return [id,{x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}];
       })));
       const b=boxes.lightsOnLaunch,p=boxes.sleepLaunch;
       assert(Math.abs(b.width-p.width)<0.1);assert.equal(b.height,p.height);
-      assert(Math.abs(b.y-p.y)<1);assert(p.x-b.right>=8);
-      for(const other of [p,boxes.supplementLaunch,boxes.toolboxLaunch,boxes.elevatorLaunch])assert(b.right<=other.x || b.x>=other.right || b.bottom<=other.y || b.y>=other.bottom);
+      assert(Math.abs(b.y-p.y)<1);
+      // Full-width grid cells are adjacent. Their visible badges remain separated.
+      const gap=await s.page.evaluate(()=>document.querySelector('#sleepLaunch span').getBoundingClientRect().left-document.querySelector('#lightsOnLaunch span').getBoundingClientRect().right);
+      assert(gap>=8,'badges are separated by '+gap+'px at width '+viewport.width);
+      for(const other of [p,boxes.shadeUp,boxes.shadeDown,boxes.toolboxLaunch,boxes.elevatorLaunch])assert(b.right<=other.x || b.x>=other.right || b.bottom<=other.y || b.y>=other.bottom);
       const geometry=await s.page.evaluate(()=>{
         const scroll=document.documentElement.scrollWidth;
         const added=[document.getElementById('lightsOnLaunch'),document.getElementById('lightsOnDialog')];
@@ -226,12 +250,21 @@ test('bulb stays aligned with sleep mode, avoids other launchers, and modal is u
         await fs.mkdir(process.env.SCREENSHOT_DIR,{recursive:true});
         await s.page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,`lights-on-home-${viewport.width}.png`),fullPage:true});
       }
+      await s.page.locator('#toolboxLaunch').click();
       await s.page.locator('#supplementLaunch').click();
-      assert.equal(await s.page.locator('#lightsOnLaunch').isVisible(),false);
+      await s.page.locator('#supplementDialog:modal').waitFor();
+      const blocked=await s.page.locator('#lightsOnLaunch').evaluate(button=>{
+        const r=button.getBoundingClientRect();
+        button.focus({preventScroll:true});
+        return document.querySelector('#supplementDialog').contains(document.activeElement)
+          && !button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      });
+      assert(blocked,'the open panel blocks both focus and taps on the bulb');
+      assert.deepEqual(s.pings,[]);assert.deepEqual(s.navigations,[]);
       await s.page.locator('#supplementClose').click();
       await s.page.locator('#lightsOnLaunch').click();
       assert.equal(await s.page.evaluate(()=>document.activeElement.id),'lightsOnClose');
-      assert.equal(await s.page.evaluate(()=>{document.getElementById('supplementLaunch').focus();return document.activeElement.id;}),'lightsOnClose');
+      assert.equal(await s.page.evaluate(()=>{document.getElementById('toolboxLaunch').focus();return document.activeElement.id;}),'lightsOnClose');
       const modal=await s.page.locator('#lightsOnDialog').boundingBox();
       assert(modal.x>=0 && modal.x+modal.width<=viewport.width, JSON.stringify({modal,viewport}));
       assert.equal(await s.page.locator('#lightsOnDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);

@@ -38,7 +38,7 @@ test('embedded tools cover the nebula and restore the homepage on return', async
       await page.goto(origin + '/?visual-test=1');
       await page.locator('#sunPress').waitFor();
       for (const tool of ['stock', 'travel', 'conflict']) {
-        if (tool !== 'travel') await page.locator('#toolboxLaunch').click();
+        await page.locator('#toolboxLaunch').click();
         await page.locator(`[data-tool="${tool}"]`).click();
         const frame = await page.locator('#toolFrame').contentFrame();
         await frame.locator('body').waitFor();

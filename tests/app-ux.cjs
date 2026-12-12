@@ -81,6 +81,7 @@ test('failed embedded page offers retry without trapping the user',async()=>{
     if(fail&&url.pathname==='/travel/'){await route.fulfill({status:503,contentType:'text/html',body:'<body>Unavailable</body>'});return true;}return false;
   }});
   await page.goto(origin+'/?visual-test=1');
+  await page.locator('#toolboxLaunch').click();
   await page.locator('[data-tool="travel"]').click();
   await page.locator('#toolRetry').waitFor({state:'visible'});
   assert(await page.locator('#toolClose').isEnabled());

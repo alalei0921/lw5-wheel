@@ -6,6 +6,7 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const root = path.resolve(__dirname, '..');
 const origin = 'http://127.0.0.1:4175';
+const knownOrigins = ['192.168.1.105','192.168.1.136','5damidemac-mini.local'].map(host=>'http://'+host+':8788');
 let browser;
 test.before(async () => { browser = await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}); });
 test.after(async () => { await browser?.close(); });
@@ -15,16 +16,17 @@ async function setup({winner='192.168.1.136',width=390,https=false}={}) {
   const context = await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
   context.setDefaultTimeout(7000);
   context.setDefaultNavigationTimeout(10000);
-  const calls=[],forbidden=[],errors=[];
+  const calls=[],forbidden=[],errors=[],navigations=[];
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.origin!==base){
-      if(url.pathname==='/api/ping' && request.method()==='GET' && ['192.168.1.105','192.168.1.136','5damidemac-mini.local'].includes(url.hostname)){
+      if(url.pathname==='/api/ping' && request.method()==='GET' && knownOrigins.includes(url.origin)){
         calls.push(url.hostname);
         if(url.hostname!==winner)return route.abort('failed');
         return route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':base},body:JSON.stringify({ok:true,service:'lw5-local-control'})});
       }
-      if(request.isNavigationRequest() && request.method()==='GET' && ['/sun-mode','/aurora','/wind','/panel-mute','/'].includes(url.pathname) && ['192.168.1.105','192.168.1.136','5damidemac-mini.local'].includes(url.hostname)){
+      if(request.isNavigationRequest() && request.method()==='GET' && ['/sun-mode','/aurora','/wind','/panel-mute','/'].includes(url.pathname) && knownOrigins.includes(url.origin)){
+        navigations.push(request.url());
         return route.fulfill({contentType:'text/html',body:'<p>MOCK CONTROLLER — no device code</p>'});
       }
       if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/javascript',body:''});
@@ -37,8 +39,43 @@ async function setup({winner='192.168.1.136',width=390,https=false}={}) {
     catch{return route.fulfill({status:404,body:'Missing fixture'});}
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-  return {context,page,base,calls,forbidden,errors};
+  return {context,page,base,calls,forbidden,errors,navigations};
 }
+
+test('classic and visual fixtures never probe on open; normal home only checks the known bridge',async()=>{
+  for (const route of ['/classic.html','/?visual-test=1','/']) {
+    const s=await setup();
+    try {
+      await s.page.goto(s.base+route);
+      if (route==='/') await s.page.locator('#homeConnection[data-state="online"]').waitFor();
+      await s.page.waitForLoadState('networkidle');
+      assert.deepEqual(s.calls.slice().sort(),route==='/'?knownOrigins.map(u=>new URL(u).hostname).sort():[],route);
+      assert.deepEqual(s.navigations,[]);assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
+    } finally {await s.context.close();}
+  }
+});
+
+test('an unrelated service cannot mark the home online; reconnect only repeats read-only pings',async()=>{
+  const s=await setup({winner:null});
+  try {
+    const probes=[];
+    let valid=false;
+    await s.context.route('**/api/ping?**',route=>{
+      const req=route.request(),url=new URL(req.url());
+      assert.equal(req.method(),'GET');assert(knownOrigins.includes(url.origin));
+      assert.equal(req.postData(),null);probes.push(url.origin);
+      return route.fulfill({json:{ok:true,service:valid?'lw5-local-control':'not-the-bridge'},headers:{'access-control-allow-origin':s.base}});
+    });
+    await s.page.goto(s.base+'/');
+    await s.page.locator('#homeConnection[data-state="offline"]').waitFor();
+    assert.deepEqual(probes.slice().sort(),knownOrigins.slice().sort());
+    valid=true;
+    await s.page.locator('#homeConnection').click();
+    await s.page.locator('#homeConnection[data-state="online"]').waitFor();
+    assert.deepEqual(probes.slice(3).sort(),knownOrigins.slice().sort());
+    assert.deepEqual(s.navigations,[]);assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
+  } finally {await s.context.close();}
+});
 
 test('all preview pages automatically select the current address and fit a small phone',async()=>{
   const s=await setup({width:320});
@@ -58,6 +95,7 @@ test('mute entry discovers only the bridge and leaves device state unknown until
   const s=await setup();
   try {
     await s.page.goto(s.base+'/?visual-test=1');
+    await s.page.locator('#houseLaunch').click();
     await s.page.getByRole('link',{name:'打开中控静音设置'}).click();
     await s.page.waitForFunction(()=>document.querySelector('#localControl')?.classList.contains('connected'));
     assert.match(await s.page.locator('#deviceState').innerText(),/尚未读取中控状态/);

@@ -1,6 +1,6 @@
 const {test}=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs/promises'), path=require('node:path'), http=require('node:http');
 const {chromium}=require('playwright');
-test('four tools in one animated folder, original navigation and responsive direct shortcuts',async()=>{
+test('five tools in one animated folder, original navigation and responsive direct shortcuts',async()=>{
  const root=path.resolve(__dirname,'..');
  const server=http.createServer(async(req,res)=>{let p=new URL(req.url,'http://localhost').pathname.slice(1); if(!p||p.endsWith('/'))p+='index.html';try{const f=path.join(root,p), body=await fs.readFile(f);res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.webp':'image/webp'})[path.extname(f)]||'application/octet-stream');res.end(body);}catch{res.writeHead(404);res.end();}});
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -14,15 +14,19 @@ test('four tools in one animated folder, original navigation and responsive dire
   const p=await c.newPage(), launch=p.locator('#toolboxLaunch'), box=p.locator('#toolboxDialog');
   await p.goto(base);
   assert(await box.isHidden());
-  for(const x of ['#drawdownOpen','#dogCalendarLaunch','#lightsOnLaunch','#supplementLaunch','#elevatorLaunch','[data-tool=travel]','a[href*="hyperion"]','a[href*="aurora"]','a[href*="chione"]','a[href*="panel-mute"]']) assert(await p.locator(x).isVisible(),x);
-  assert.equal(await p.locator('main [data-tool]').count(),1);
+  for(const x of ['#drawdownOpen','#dogCalendarLaunch','#lightsOnLaunch','#houseLaunch','#elevatorLaunch','#sleepLaunch','#shadeUp','#shadeDown']) assert(await p.locator(x).isVisible(),x);
+  assert.equal(await p.locator('main [data-tool]').count(),0);
+  await p.locator('#houseLaunch').click();
+  for(const x of ['a[href*="hyperion"]','a[href*="aurora"]','a[href*="chione"]','a[href*="panel-mute"]']) assert(await p.locator('#devices').locator(x).isVisible(),x);
+  await p.locator('#houseDialog .felt-close').click();
   // Sample the three bounds in one animation frame, including during the entrance.
-  const [a,m,pill] = await p.evaluate(()=>['#toolboxLaunch','main','#supplementLaunch'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+  const [a,m,dog] = await p.evaluate(()=>['#toolboxLaunch','main','#dogCalendarLaunch'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
   assert.equal(await p.locator('main #living #toolboxLaunch').count(),1);
   assert(a.x>=m.x&&a.y>=m.y&&a.x+a.width<=m.x+m.width+1&&a.y+a.height<=m.y+m.height+1);
-  assert(pill.x+pill.width<=a.x+1&&Math.abs(pill.y-a.y)<1,'toolbox fits in its own slot beside supplements');
+  assert(dog.x+dog.width<=a.x+1&&Math.abs(dog.y-a.y)<1,'toolbox fits in its own slot beside dog calendar');
   await launch.click();
-  assert.deepEqual(await box.locator('[data-tool]').evaluateAll(x=>x.map(e=>e.dataset.tool)),['wheel','stock','conflict','islands']);
+  assert.deepEqual(await box.locator('[data-tool]').evaluateAll(x=>x.map(e=>e.dataset.tool)),['wheel','stock','conflict','islands','travel']);
+  assert(await box.locator('#supplementLaunch').isVisible());
   assert.equal(await launch.getAttribute('aria-expanded'),'true');
   if(width===390){
    assert(await box.evaluate(el=>el.getAnimations().some(a=>a.effect?.getKeyframes()[0]?.transform?.includes('scale'))));
@@ -36,13 +40,13 @@ test('four tools in one animated folder, original navigation and responsive dire
   await launch.click();await p.mouse.click(3,3);await box.waitFor({state:'hidden'});
   if(width===390){
    for(const tool of ['stock','conflict','islands','travel']){
-    if(tool!=='travel') await launch.click();
+    await launch.click();
     await p.locator('[data-tool='+tool+']').click();
     await p.waitForURL('**/#'+tool);
     await p.frameLocator('#toolFrame').locator('body').waitFor();
     if(tool==='islands') await p.locator('#toolClose').evaluate(el=>el.click());else await p.locator('#toolClose').click();
     await p.waitForURL(base);
-    assert(await p.locator(tool==='travel'?'[data-tool=travel]':'#toolboxLaunch').evaluate(el=>el===document.activeElement));
+    assert(await p.locator('#toolboxLaunch').evaluate(el=>el===document.activeElement));
    }
    await launch.click();await p.locator('[data-tool=wheel]').click();await p.waitForURL('**/wheel/');
   }

@@ -26,6 +26,7 @@ async function scenario(run, {deviceTime, serverTime, age=0} = {}) {
   const forbidden = [], errors = [];
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
+    if (request.method() === 'GET' && /^http:\/\/(?:192\.168\.1\.(?:105|136)|5damidemac-mini\.local):8788\/api\/ping\?ts=\d+$/.test(url.href)) return route.abort();
     if (request.method() !== 'GET' || !url.href.startsWith(base) || url.pathname.includes('/api/')) {
       forbidden.push(request.method() + ' ' + url.pathname);
       return route.abort();
@@ -36,7 +37,7 @@ async function scenario(run, {deviceTime, serverTime, age=0} = {}) {
     try {
       let body = await fs.readFile(file);
       // Resolve GitHub Pages' checked-in Jekyll include for the direct-entry URL.
-      if (rel === 'felt.html' && body.toString().includes('{% include_relative index.html %}')) {
+      if (['felt.html','duo.html'].includes(rel) && body.toString().includes('{% include_relative index.html %}')) {
         body = await fs.readFile(path.join(root,'index.html'));
       }
       const headers = rel==='felt/time.txt' && serverTime ? {date:new Date(serverTime).toUTCString(),age:String(age)} : {};
@@ -58,45 +59,62 @@ async function scenario(run, {deviceTime, serverTime, age=0} = {}) {
   }
 }
 
-test('default felt home and shortcut sheet resolve to the existing controls and scenes', () => scenario(async p => {
+test('five actions, status, house, tools and update stay on screen when folded or rotated',()=>scenario(async p=>{
   assert.equal((await p.locator('h1').textContent()).trim(), 'Lw&5之家');
-  for (const id of ['lightsOnLaunch','sleepLaunch','elevatorLaunch','shortcuts','sunPress','theme']) {
-    assert(await p.locator('#'+id).isVisible(), id);
+  assert.equal(await p.locator('#shortcuts,#shortcutSheet').count(),0);
+  assert.equal(await p.locator('header #updateBtn').count(),1);
+  assert.deepEqual(await p.locator('.quick button').allTextContents().then(all=>all.map(t=>t.trim())),['全屋开灯','睡觉','遮阳帘升起','遮阳帘降下','叫电梯']);
+  for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[650,850],[716,784],[805,715],[700,700],[1024,768],[568,320],[844,390],[932,430],[1440,900]]){
+    await p.setViewportSize({width,height});
+    const problems=await p.evaluate(async()=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const missing=[];
+      if(document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight)missing.push(['overflow',innerWidth,innerHeight,document.documentElement.scrollWidth,document.documentElement.scrollHeight]);
+      for(const id of ['lightsOnLaunch','sleepLaunch','shadeUp','shadeDown','elevatorLaunch','homeConnection','updateBtn','dogCalendarLaunch','toolboxLaunch','drawdownOpen','houseLaunch','sunPress','sceneTime']){
+        const el=document.getElementById(id),r=el.getBoundingClientRect();
+        if(r.width<22||r.height<16||r.right>innerWidth+1||r.bottom>innerHeight+1||r.x<0||r.y<0||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))missing.push(id);
+      }
+      return missing;
+    });
+    assert.deepEqual(problems,[],width+'x'+height);
   }
-  const opener = p.locator('#shortcuts'), sheet = p.locator('#shortcutSheet');
+}));
+
+test('house and toolbox preserve the original controls, tools and scenes', () => scenario(async p => {
+  const house=p.locator('#houseLaunch'), room=p.locator('#houseDialog');
+  assert(await room.isHidden());
+  await house.click();
+  assert(await room.isVisible());
+  assert.deepEqual(await room.locator('a').evaluateAll(items=>items.map(a=>a.getAttribute('href'))),['hyperion','aurora','chione','panel-mute'].map(x=>'./smart-home/'+x+'.html'));
+  await p.keyboard.press('Escape');
+  await room.waitFor({state:'hidden'});
+  assert(await house.evaluate(el=>el===document.activeElement));
+  const opener = p.locator('#toolboxLaunch'), sheet = p.locator('#toolboxDialog');
   assert(await sheet.isHidden());
   await opener.click();
   assert(await sheet.isVisible());
-  assert.equal(await sheet.locator('#updateBtn').count(),1);
   assert.equal(await sheet.locator('a[href="./smart-home/lights-demo.html"]').count(),1);
-  const targets = await sheet.locator('[data-target]').evaluateAll(items => items.map(item => {
-    const controls = document.querySelectorAll(item.dataset.target);
-    return [item.dataset.target,controls.length];
-  }));
-  for (const selector of ['[data-go=lamp]','[data-go=curtain]','[data-go=air]','[data-go=mute]',
-    '[data-go=travel]','#dogCalendarLaunch','#supplementLaunch','#drawdownOpen',
-    '[data-tool=wheel]','[data-tool=stock]','[data-tool=conflict]','[data-tool=islands]','#sunPress']) {
-    assert.deepEqual(targets.filter(([target]) => target===selector), [[selector,1]], selector);
+  for(const selector of ['#supplementLaunch','[data-tool=travel]','[data-tool=wheel]','[data-tool=stock]','[data-tool=conflict]','[data-tool=islands]','#theme','#musicBtn','#startOrbit']) {
+    assert(await sheet.locator(selector).isVisible(),selector);
   }
   await p.keyboard.press('Escape');
   await sheet.waitFor({state:'hidden'});
   assert(await opener.evaluate(el => el===document.activeElement));
   await opener.click();
-  await sheet.locator('[data-target="#supplementLaunch"]').click();
+  await sheet.locator('#supplementLaunch').click();
   await sheet.waitFor({state:'hidden'});
   assert(await p.locator('#supplementDialog').isVisible());
   await p.locator('#supplementClose').click();
   await opener.click();
-  await sheet.locator('[data-target="[data-tool=conflict]"]').click();
+  await sheet.locator('[data-tool=conflict]').click();
   await p.waitForURL(base+'#conflict');
   assert(await sheet.isHidden());
   assert(await p.locator('#toolOverlay.show').isVisible());
   await p.locator('#toolClose').click();
   await p.waitForURL(base);
-  // The original visual-test route turns off local discovery and device commands.
   await p.goto(base+'?visual-test=1');
   await opener.click();
-  await sheet.locator('[data-target="#sunPress"]').click();
+  await sheet.locator('#startOrbit').click();
   await sheet.waitFor({state:'hidden'});
   await p.locator('#nebulaOverlay.expanded').waitFor();
   await p.locator('#nebulaBack').click();
@@ -129,11 +147,15 @@ test('classic selection persists across visits and both routes return to the fel
   await p.locator('body.felt-home').waitFor();
   assert.equal(await preference(),null);
   await p.reload();
-  assert(await p.locator('#shortcuts').isVisible());
+  assert(await p.locator('#toolboxLaunch').isVisible());
   await p.goto(base+'classic.html');
   assert.equal(await preference(),'classic');
+  await p.goto(base+'duo.html');
+  assert(await p.locator('#shadeDown').isVisible());
+  assert.equal(await preference(),null);
+  await p.goto(base+'classic.html');
   await p.goto(base+'felt.html');
-  assert(await p.locator('#shortcuts').isVisible());
+  assert(await p.locator('#toolboxLaunch').isVisible());
   assert.equal(await preference(),null);
   assert.equal(await p.evaluate(()=>localStorage.getItem('test.unrelated')), 'unchanged');
 }));
@@ -145,7 +167,7 @@ test('the scene selector displays all four local panoramas and returns to Beijin
   },name);
   await scene('noon');
   for (const name of ['evening','night','noon','spring','auto']) {
-    await p.locator('#theme').click();
+    await p.locator('#sceneTime').click();
     await p.locator('#timeSheet [data-scene="'+name+'"]').click();
     await p.locator('#timeSheet').waitFor({state:'hidden'});
     await scene(name==='auto'?'noon':name);

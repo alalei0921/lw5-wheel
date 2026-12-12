@@ -47,7 +47,7 @@ test('installed home and cached v93 calendar scripts hand off by the original do
   await page.goBack(); await page.locator('#dogCalendarLaunch').waitFor();
   await context.setOffline(true);
   await page.waitForFunction(()=>!navigator.onLine);
-  await page.locator('#shortcuts').click();
+  assert(await page.locator('#updateBtn').isVisible());
   await page.locator('#updateBtn').click();
   assert.equal(await page.locator('#updateBtn').isEnabled(),true);
   upgraded=true;

@@ -20,6 +20,8 @@ async function setup(options = {}) {
     const req = route.request(), url = new URL(req.url());
     if (options.shipping && ['5damidemac-mini.local','192.168.1.136','192.168.1.105'].includes(url.hostname)) {
       assert.equal(req.method(), 'GET');
+      assert.equal(url.port, '8788');
+      assert.equal(url.protocol, 'http:');
       if (url.pathname === '/api/ping') {
         pings.push(url.origin);
         if (options.ping) return options.ping(route, url);
@@ -53,7 +55,7 @@ async function setup(options = {}) {
   if (options.init) await context.addInitScript(options.init);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(appOrigin + (options.classic ? '/classic.html' : '/') + '?visual-test=1', {waitUntil:'domcontentloaded'});
+  await page.goto(appOrigin + (options.classic ? '/classic.html' : '/') + (options.warm ? '' : '?visual-test=1'), {waitUntil:'domcontentloaded'});
   await page.waitForFunction(() => !!window.LW5_ELEVATOR_CONFIG);
   return {context,page,requests,errors,handoffs,pings};
 }
@@ -95,6 +97,23 @@ test('one pocket click opens only the discovered bridge with a fresh intent and 
   assert.deepEqual(s.handoffs, [{origin:'http://192.168.1.105:8788', referer:origin + '/'}]);
   assert.equal(s.requests.length, 0);
   await finish(s);
+});
+
+test('a verified home connection cannot start the lift until a trusted tap and reuses the fresh address', async () => {
+  const s = await setup({shipping:true, warm:true, ping:(route,url) => url.hostname==='192.168.1.105'
+    ? route.fulfill({json:{ok:true,service:'lw5-local-control'},headers:{'Access-Control-Allow-Origin':'*'}}) : route.abort()});
+  try {
+    await s.page.locator('#homeConnection[data-state="online"]').waitFor({timeout:6000});
+    assert.deepEqual(s.pings.slice().sort(),['http://192.168.1.105:8788','http://192.168.1.136:8788','http://5damidemac-mini.local:8788']);
+    await s.page.locator('#elevatorLaunch').evaluate(node=>node.click());
+    assert(await s.page.locator('#elevatorDialog').isHidden());
+    assert.deepEqual(s.requests,[]);assert.deepEqual(s.handoffs,[]);
+    await open(s.page);
+    await s.page.waitForURL('http://192.168.1.105:8788/elevator#*',{timeout:6000});
+    assert.match(new URL(s.page.url()).hash,/^#start=\d{13}-[0-9a-f-]{36}$/);
+    assert.deepEqual(s.handoffs,[{origin:'http://192.168.1.105:8788',referer:origin+'/'}]);
+    assert.equal(s.pings.length,3);assert.deepEqual(s.requests,[]);
+  } finally {await finish(s);}
 });
 
 test('failed discovery stays in preview until a fresh manual click opens the known home bridge', async () => {
