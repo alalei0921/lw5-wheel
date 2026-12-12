@@ -60,11 +60,13 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
   gap:.55em;font-size:clamp(11px,3cqw,14px);line-height:1.4;white-space:nowrap;
   font-weight:630;color:#284f60;pointer-events:none;min-height:26px
 }
-#connectionDirect{
+#connectionDirect,.phone #cancelDirect{
   display:inline-flex;align-items:center;gap:1px;position:relative;padding:.38em .48em .38em .72em;
   background:#fffaf0;color:#28644d;border-radius:18px;box-shadow:0 2px 5px #28575b1c;pointer-events:auto
 }
-#connectionDirect::after{content:"";position:absolute;inset:-4px -3px -8px;border-radius:20px}
+#connectionDirect::after,#cancelDirect::after{content:"";position:absolute;inset:-4px -3px -8px;border-radius:20px}
+#connectionText{font-variant-numeric:tabular-nums}
+.phone #cancelDirect{font:inherit;padding-inline:.85em}
 #connectionDirect .i{width:1em;height:1em;stroke-width:2.4}
 .evening #connectionNote{color:#743b37}
 .dusk #connectionNote{color:#fff3dc}

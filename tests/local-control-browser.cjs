@@ -68,7 +68,8 @@ test('the home retries an unverified service each second and visibly responds to
     const button=s.page.locator('#homeConnection'), message=s.page.locator('#connectionText');
     await s.page.goto(s.base+'/');
     await s.page.locator('#homeConnection[data-indicator="retrying"]').waitFor();
-    assert.equal(await message.innerText(),'每秒重试中');
+    assert.match(await message.innerText(),/^(正在重试…|已试 [23] 次)$/);
+    await s.page.waitForFunction(()=>/^已试 [23] 次$/.test(document.querySelector('#connectionText').textContent));
     assert(await s.page.locator('#connectionDirect').isVisible());
     // Wait through two automatic retries before making the controller available.
     await s.page.locator('#homeConnection[data-state="online"]').waitFor();
@@ -216,4 +217,36 @@ test('a stalled verified handoff only changes the light count on a matching cont
     assert.equal(await step(),2);
     assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
+});
+
+test('a recent explicit direct choice can reopen only the fixed home, and cancel or Back keeps the public home',async()=>{
+  const s=await setup({https:true,winner:null});
+  try {
+    const home='http://192.168.1.136:8788/home/',requests=[];
+    await s.context.route(home,route=>{
+      const req=route.request();
+      requests.push([req.method(),req.url(),req.postData()]);
+      return route.fulfill({contentType:'text/html',body:'<p>Local mock</p>'});
+    });
+    const open=()=>s.page.goto(s.base+'/');
+    await open();
+    await s.page.locator('#connectionDirect').tap();
+    await s.page.waitForURL(home);
+    await open();
+    await s.page.locator('#cancelDirect').waitFor();
+    await s.page.waitForURL(home);
+    await s.page.goBack();
+    await s.page.locator('#connectionDirect').waitFor();
+    assert(await s.page.locator('#cancelDirect').isHidden());
+    await open();
+    await s.page.locator('#cancelDirect').tap();
+    await s.page.locator('#connectionDirect').waitFor();
+    assert.equal(await s.page.evaluate(()=>localStorage.getItem('lw5.home.lastDirect.v1')),null);
+    await s.page.evaluate(()=>localStorage.setItem('lw5.home.lastDirect.v1',String(Date.now()-31*60000)));
+    await open();
+    await s.page.locator('#connectionDirect').waitFor();
+    assert(await s.page.locator('#cancelDirect').isHidden());
+    assert.deepEqual(requests,[['GET',home,null],['GET',home,null]]);
+    assert.deepEqual(s.navigations,[]);assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
+  }finally{await s.context.close();}
 });

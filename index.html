@@ -14,7 +14,7 @@
   (() => {
     try {
       const url = new URL(location.href)
-      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html') || url.pathname.endsWith('/duo.html') || url.pathname.endsWith('/connect.html')) {
+      if (url.searchParams.get('home') === 'felt' || url.pathname.endsWith('/felt.html') || url.pathname.endsWith('/duo.html') || url.pathname.endsWith('/connect.html') || url.pathname.endsWith('/steady.html')) {
         localStorage.removeItem('lw5.home.layout.v1')
         url.searchParams.delete('home')
         if (url.href !== location.href) history.replaceState(history.state, '', url)
@@ -930,7 +930,7 @@
   <script defer src="./shared/elevator-v1.js?ui=98"></script>
   <script defer src="./shared/particle-light-v1.js"></script>
   <script defer src="./shared/scene-depth-v1.js"></script>
-  <link rel="stylesheet" href="./felt/home.css?ui=100">
+  <link rel="stylesheet" href="./felt/home.css?ui=101">
   <script defer src="./felt/home.js?ui=99"></script>
   <script defer src="./felt/sleep.js"></script>
   <script defer src="./felt/shades.js?ui=99"></script>
@@ -1092,6 +1092,7 @@
         <button type="button" class="sky-btn" id="updateBtn" aria-label="一键更新">一键更新</button>
         <div id="connectionNote" hidden>
           <span id="connectionText" role="status"></span>
+          <button type="button" id="cancelDirect" hidden>即将直连 · 取消</button>
           <a id="connectionDirect" href="http://192.168.1.136:8788/home/" rel="noreferrer" target="_top" hidden>家庭直连<svg aria-hidden="true" class="i"><use href="#i-next"/></svg></a>
         </div>
       </nav>
@@ -1149,7 +1150,8 @@
   </div>
 
   <script src="./shared/local-control-v1.js"></script>
-  <script src="./felt/connection.js?ui=100"></script>
+  <script src="./felt/connection.js?ui=101"></script>
+  <script src="./felt/direct.js?ui=101"></script>
   <script>
     // Register PWA service worker
     (function(){
