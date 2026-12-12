@@ -25,7 +25,7 @@ test('embedded tools cover the nebula and restore the homepage on return', async
         const pathname = decodeURIComponent(url.pathname);
         const file = path.join(root, pathname.endsWith('/') ? pathname + 'index.html' : pathname);
         assert(file.startsWith(root + path.sep));
-        const types = {'.html':'text/html', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png', '.m4a':'audio/mp4', '.mp3':'audio/mpeg'};
+        const types = {'.css':'text/css', '.webp':'image/webp', '.html':'text/html', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png', '.m4a':'audio/mp4', '.mp3':'audio/mpeg'};
         try {
           await route.fulfill({status:200, contentType:types[path.extname(file)] || 'application/octet-stream', body:await fs.readFile(file)});
         } catch (error) {
