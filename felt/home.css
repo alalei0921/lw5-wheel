@@ -54,7 +54,8 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
 #homeConnection>*{display:none}
 #homeConnection:is([data-indicator=checking],:not([data-indicator])) span{display:block;animation:signal .42s ease-in-out infinite alternate;letter-spacing:1px}
 #homeConnection[data-indicator=online] .connected{display:block;color:#227858}
-#homeConnection:is([data-indicator=paused],[data-indicator=retrying]) .disconnected{display:block;color:#ad533c}
+#homeConnection[data-indicator=retrying] .uncertain{display:block;color:#895219}
+#homeConnection[data-indicator=paused] .disconnected{display:block;color:#ad533c}
 #connectionNote{
   position:absolute;right:0;top:calc(100% + 5px);display:flex;align-items:center;justify-content:flex-end;
   gap:.55em;font-size:clamp(11px,3cqw,14px);line-height:1.4;white-space:nowrap;
@@ -224,6 +225,7 @@ body.evening .phone.card{--sky:#f99ca3;--zenith:#ed8da1;--paper:#fff3e8;--tray:#
 body.dusk .phone.card{--sky:#090f46;--zenith:#191344;--paper:#262b45;--tray:#373f60;--edge:#ffffff30;--circle:#ffffff26;color:#fff1dc}
 .dusk .sky-btn,.dusk #today{color:#fff3dc}
 .dusk #homeConnection .connected{color:#8bf0c6}
+.dusk #homeConnection .uncertain{color:#ffdd99}
 .dusk #homeConnection .disconnected{color:#ffbcad}
 .dusk .clouds img{filter:brightness(.68) saturate(.72) hue-rotate(230deg)}
 .dusk .fireflies b{background:#ffea94;box-shadow:0 0 5px 2px #ffd4728a}

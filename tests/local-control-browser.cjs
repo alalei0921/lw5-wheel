@@ -68,7 +68,9 @@ test('the home retries an unverified service with backoff and visibly responds t
     const button=s.page.locator('#homeConnection'), message=s.page.locator('#connectionText');
     await s.page.goto(s.base+'/');
     await s.page.locator('#homeConnection[data-indicator="retrying"]').waitFor();
-    assert.equal(await message.textContent(),'无法自动确认，请点');
+    assert.equal(await message.textContent(),'未能确认中控');
+    assert(await s.page.locator('#homeConnection .uncertain').isVisible());
+    assert(await s.page.locator('#homeConnection .disconnected').isHidden());
     assert(await s.page.locator('#connectionDirect').isVisible());
     // Wait through two automatic retries before making the controller available.
     await s.page.locator('#homeConnection[data-state="online"]').waitFor({timeout:10000});

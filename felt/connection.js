@@ -22,18 +22,21 @@
     const visual = !available() ? 'paused' : holding ? 'checking' :
       online ? 'online' : unconfirmed ? 'retrying' : 'checking'
     const message = {
-      checking:'正在连接…', online:localHome ? '已直连家庭中控' : '已发现家庭中控',
-      retrying:canSwitch ? '无法自动确认，请点' : '暂未确认，点图标重试', paused:'网络离线，等待联网'
+      checking:'正在连接…', online:localHome ? '已直连' : '已发现家庭中控',
+      retrying:canSwitch ? '未能确认中控' : '未确认直连', paused:'网络离线，等待联网'
     }[visual]
     // A periodic local check must not cause a green icon to blink every 15 s.
     if (silent && visual === 'checking' && wasOnline && button.dataset.indicator === 'online') return
     if (button.dataset.indicator !== visual) button.dataset.indicator = visual
-    button.title = '家庭中控，' + message + (visual === 'retrying' && canSwitch ? '家庭直连' : '') + '，点按重新检查'
+    const hint = visual === 'retrying' && canSwitch
+      ? '未能自动确认家庭中控，不代表 Wi-Fi 已断开。点家庭直连可打开家庭地址'
+      : '家庭中控，' + message
+    button.title = hint + '，点按图标重新检查'
     button.setAttribute('aria-label', button.title)
     if (!note) return
     clearTimeout(hideTimer)
     if (text.textContent !== message) text.textContent = message
-    direct.hidden = !canSwitch || visual !== 'retrying'
+    if (direct) direct.hidden = !canSwitch || visual !== 'retrying'
     note.hidden = away || document.hidden || (silent && (online || visual === 'checking'))
     if (visual === 'online' && !note.hidden) hideTimer = setTimeout(() => { note.hidden = true }, 2200)
   }

@@ -140,7 +140,8 @@ test('unconfirmed probes keep the link stable and stop after two backed-off retr
   for (const [index, delay] of [2000,5000].entries()) {
     await s.tick(delay-1)
     s.count(index+1)
-    assert.equal(connectionText.textContent,'无法自动确认，请点')
+    assert.equal(connectionText.textContent,'未能确认中控')
+    assert.match(s.button['aria-label'], /Wi-Fi.*家庭直连/)
     assert(!connectionDirect.hidden)
     await s.tick(1)
     s.count(index+2)

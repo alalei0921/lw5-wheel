@@ -1,4 +1,4 @@
-const CACHE = 'lw5-home-v107-duo';
+const CACHE = 'lw5-home-v108-calendar';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
@@ -6,11 +6,11 @@ const ASSETS = [
   './classic.html',
   './felt/home.js?ui=99',
   './felt/limen.js?ui=107',
-  './felt/connection.js?ui=107',
+  './felt/connection.js?ui=108',
   './felt/direct.js?ui=107',
   './felt/shades.js?ui=99',
   './felt/balloon.webp',
-  './felt/home.css?ui=105',
+  './felt/home.css?ui=108',
   './felt/sleep.js',
   './felt/air.webp',
   './felt/conflict.webp',
