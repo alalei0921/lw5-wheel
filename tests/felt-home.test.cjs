@@ -194,3 +194,30 @@ test('server clock corrects a wrong phone clock and changes scenes on resume; st
     assert.match(await p.locator('#skyImage').getAttribute('src'),/spring\.webp$/);
   },{...offset,age:300});
 });
+
+test('the balloon covers the entire visible display and insets only the close control',()=>scenario(async p=>{
+  // Exercise the viewport fallback without relying on a system fullscreen grant.
+  await p.evaluate(()=>{
+    Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true});
+    document.documentElement.style.setProperty('--right','113px');
+    document.documentElement.style.setProperty('--inset','84px');
+  });
+  await p.setViewportSize({width:1280,height:900});
+  await p.locator('#limenLaunch').tap();
+  await p.locator('#limenFilm:not(.loading) canvas').waitFor({timeout:12000});
+  for(const [width,height] of [[1280,900],[900,1280],[390,844],[844,390],[1280,900]]){
+    await p.setViewportSize({width,height});
+    await p.waitForFunction(()=>{
+      const c=document.querySelector('#limenFilm canvas');
+      if(!c)return false;
+      const r=c.getBoundingClientRect(),v=window.visualViewport;
+      return Math.abs(r.width-v.width)<1 && Math.abs(r.height-v.height)<1 &&
+        Math.abs(r.x-v.offsetLeft)<1 && Math.abs(r.y-v.offsetTop)<1;
+    });
+    const close=await p.locator('#limenFilm button').boundingBox();
+    assert(close.y>=84 && close.x+close.width<=width-113);
+  }
+  await p.locator('#limenFilm button').tap();
+  await p.locator('#limenFilm').waitFor({state:'hidden'});
+  assert.equal(await p.locator('#limenFilm canvas').count(),0);
+}));

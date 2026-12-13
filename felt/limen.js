@@ -45,20 +45,22 @@
     }
     #limenFilm{
       position:fixed;inset:0 auto auto 0;margin:0;border:0;background:#000;
-      box-sizing:border-box;padding:var(--inset) var(--right) var(--base) var(--left);
+      box-sizing:border-box;padding:0;
       width:100%;height:100%;max-width:none;max-height:none;
       overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none
     }
     #limenFilm::backdrop{background:#000}
     #limenFilm canvas{
       position:absolute;display:block;max-width:none;max-height:none;
-      object-fit:contain;object-position:center;pointer-events:none;transform-origin:center
+      object-fit:cover;object-position:center;pointer-events:none;transform-origin:center
     }
     #limenFilm button{
-      position:absolute;z-index:1;top:max(8px,var(--inset));right:max(8px,var(--right));
+      position:absolute;z-index:1;top:calc(8px + var(--inset,0px));right:calc(8px + var(--right,0px));
       height:44px;width:44px;padding:0;border:0;border-radius:50%;cursor:pointer;
       background:radial-gradient(#0005 45%,transparent 48%);color:#fffc
     }
+    #limenFilm button:focus:not(:focus-visible){outline:none}
+    #limenFilm button:focus-visible{outline:2px solid #ffffffb0;outline-offset:-6px}
     #limenFilm button::before,#limenFilm button::after{
       content:"";display:block;position:absolute;left:13px;top:21px;width:18px;height:1.5px;
       background:currentColor;border-radius:2px;transform:rotate(45deg)
@@ -113,21 +115,19 @@
       film.style.top = (viewport?.offsetTop || 0) + 'px'
       film.style.width = w + 'px'
       film.style.height = h + 'px'
-      const css = getComputedStyle(film)
-      const left = parseFloat(css.paddingLeft), top = parseFloat(css.paddingTop)
-      const width = w - left - parseFloat(css.paddingRight)
-      const height = h - top - parseFloat(css.paddingBottom)
-      if (!(width > 0 && height > 0)) return
-      const ratio = 32 / 15
-      const turn = width / height <= .75
-      const vw = Math.min(turn ? height : width, (turn ? width : height) * ratio)
-      const vh = vw / ratio
+      // Render under the status indicators. Only the close control needs
+      // a safe inset. Convert screen axes to the actual camera axes.
+      const turn = w / h <= .75
+      const vw = turn ? h : w
+      const vh = turn ? w : h
+      const density = window.devicePixelRatio || 1
       playback.steering.layout(turn,vw)
-      playback.width = vw * (window.devicePixelRatio || 1)
+      playback.width = vw * density
+      playback.height = vh * density
       current.style.width = vw + 'px'
       current.style.height = vh + 'px'
-      current.style.left = (left + (width - vw) / 2) + 'px'
-      current.style.top = (top + (height - vh) / 2) + 'px'
+      current.style.left = (w - vw) / 2 + 'px'
+      current.style.top = (h - vh) / 2 + 'px'
       current.style.transform = turn ? 'rotate(90deg)' : 'none'
     }
     function refresh() {
@@ -1130,7 +1130,11 @@ vec3 homeScene(vec2 uv,float px,float time){
     function shot(body, expression) {
       return common + body + transport + `
         void main(){
-          float t=tFrame, px=1./size.y;
+          // Keep the camera isotropic. A squarer screen opens up the view
+          // above and below, trading a small amount of the far sides for scale.
+          float extra=clamp((32./15.)*size.y/size.x-1.,0.,1.5);
+          float framing=tFrame<6.?.41:(tFrame<14.?.32:(tFrame<20.?.72:.54));
+          float t=tFrame, px=(1.+framing*extra)/size.y;
           vec2 uv=(gl_FragCoord.xy-size*.5)*px;
           vec3 c=vec3(0.);
           ${expression}
@@ -1254,13 +1258,12 @@ vec3 homeScene(vec2 uv,float px,float time){
       }
       targets=[]
     }
-    function resize(w) {
+    function resize(w,h) {
       cleanupTargets()
-      const h=w*15/32
       canvas.width=w
       canvas.height=h
       for(let i=0;i<3;i++){
-        const width=i?w/4:w, height=i?h/4:h
+        const width=i?Math.ceil(w/4):w, height=i?Math.ceil(h/4):h
         const tex=texture(1,width,height,null), fb=gl.createFramebuffer()
         gl.bindFramebuffer(FB,fb)
         gl.framebufferTexture2D(FB,gl.COLOR_ATTACHMENT0,TEX,tex,0)
@@ -1268,7 +1271,9 @@ vec3 homeScene(vec2 uv,float px,float time){
         targets.push({tex,fb,width,height})
       }
       gl.bindFramebuffer(FB,null)
-      level=w>2048?1:0
+      level=w*h>4000000?2:w*h>2050000?1:0
+      total=slow=n=stable=nextCheck=0
+      lastTime=-1
     }
     // Measure actual presentation intervals. Reduce only the scene resolution,
     // so the display buffer, grain, safe area and final image remain pixel-aligned.
@@ -1305,12 +1310,16 @@ vec3 homeScene(vec2 uv,float px,float time){
       return p
     }
     const paint=()=>gl.drawArrays(gl.TRIANGLES,0,3)
-    function draw(t,ms=t*1000,w=canvas.width,look=[0,0]) {
-      const width=Math.min(limit,Math.max(640,Math.round(w/128)*128))
-      if(!targets.length || canvas.width!==width) resize(width)
+    function draw(t,ms=t*1000,w=canvas.width,look=[0,0],h=canvas.height) {
+      // Use the same scale on both axes. Limit memory on large foldables,
+      // leaving the display plane at native resolution on the Duo.
+      const factor=Math.min(1,limit/Math.max(w,h),Math.sqrt(5100000/(w*h)))
+      const width=Math.max(1,Math.round(w*factor)), height=Math.max(1,Math.round(h*factor))
+      if(!targets.length || canvas.width!==width || canvas.height!==height) resize(width,height)
       adapt(ms)
       const [scene,bx,by]=targets
-      const rw=Math.max(320,Math.round(width*scales[level]/32)*32), rh=rw*15/32, k=rw/width
+      const rw=Math.max(1,Math.round(width*scales[level]))
+      const rh=Math.max(1,Math.round(height*scales[level]))
       const index=t<3.6?0:t<4?1:t<6?2:t<14?3:t<20?4:t<24?5:6
       const p=pass(index,scene,rw,rh)
       gl.uniform2f(p.size,rw,rh)
@@ -1319,9 +1328,9 @@ vec3 homeScene(vec2 uv,float px,float time){
       paint()
       const b=pass(7,bx,bx.width,bx.height)
       gl.uniform2f(b.size,rw,rh)
-      gl.uniform2f(b.scale,k,k)
+      gl.uniform2f(b.scale,rw/width,rh/height)
       gl.uniform1i(b.horizontal,1)
-      gl.uniform2f(b.stepUV,.0014*15/32,0)
+      gl.uniform2f(b.stepUV,.0014*rh/rw,0)
       bind(1,scene.tex)
       paint()
       gl.bindFramebuffer(FB,by.fb)
@@ -1330,7 +1339,7 @@ vec3 homeScene(vec2 uv,float px,float time){
       bind(1,bx.tex)
       paint()
       const f=pass(8,null,scene.width,scene.height)
-      gl.uniform2f(f.scale,k,k)
+      gl.uniform2f(f.scale,rw/width,rh/height)
       gl.uniform2f(f.size,rw,rh)
       gl.uniform1f(f.tFrame,t)
       bind(1,scene.tex)
@@ -1350,7 +1359,7 @@ vec3 homeScene(vec2 uv,float px,float time){
       }
       gl.deleteShader(vs)
       // Force the driver's first-use compilation before starting the audio clock.
-      resize(128)
+      resize(128,60)
       for (const [i,t] of [1,3.86,4.7,9.8,16,22,26].entries()) {
         const p=pass(i,targets[0],32,15)
         gl.uniform2f(p.size,32,15)
@@ -1488,6 +1497,8 @@ function lowPower(canvas){
     s.audio?.close().catch(()=>{})
     film.classList.remove('loading')
     film.close()
+    if(s.ownsFullscreen && document.fullscreenElement===document.documentElement)
+      document.exitFullscreen().catch(()=>{})
     if(!fromHistory && history.state?.lw5Film) history.back()
     if(s.resumeMusic && !document.hidden) bgm.play().catch(()=>{})
   }
@@ -1543,6 +1554,20 @@ function lowPower(canvas){
     try {history.pushState({...history.state,lw5Film:true},'')} catch {}
     prepareScore(s)
     s.steering.allow()
+    // A browser may reserve its own chrome. Ask only from the launch gesture,
+    // and only when the browser supports element fullscreen on touch devices.
+    const root=document.documentElement
+    if(navigator.maxTouchPoints && document.fullscreenEnabled && root.requestFullscreen &&
+       !document.fullscreenElement && !navigator.standalone &&
+       !matchMedia('(display-mode: standalone)').matches){
+      try {
+        root.requestFullscreen({navigationUI:'hide'}).then(()=>{
+          if(document.fullscreenElement!==root) return
+          if(playback===s) s.ownsFullscreen=true
+          else if(!playback) document.exitFullscreen().catch(()=>{})
+        }).catch(()=>{})
+      } catch {}
+    }
 
     function render(now){
       if(playback!==s || document.hidden) return
@@ -1582,7 +1607,7 @@ function lowPower(canvas){
       }
       if(s.drawn!=null && now-s.drawn<14) return
       s.drawn=now
-      s.renderer.draw(s.elapsed,now,s.width,s.steering.sample(now))
+      s.renderer.draw(s.elapsed,now,s.width,s.steering.sample(now),s.height)
       film.classList.remove('loading')
     }
     function tick(now) {
