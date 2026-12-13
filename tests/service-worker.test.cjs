@@ -49,10 +49,10 @@ test('offline manifest covers every module and shared asset without eager heavy 
   }
   for(const file of ['shared/supplements-v1.js','shared/supplements-store-v1.js','shared/supplements-v1.css','conflict/index.html','stock/bg.jpg','smart-home/panel-mute.html','shared/app-ui-v1.js','shared/local-control-v1.js','shared/elevator-v1.js','shared/elevator-ascent-v1.js','shared/particle-light-v1.js','shared/scene-depth-v1.js','shared/elevator-v1.css','shared/elevator-config-v1.js'])assert(s.installed.includes(scope+file));
   assert(s.installed.includes(scope+'smart-home/lights-demo.html'));
-  assert(s.installed.includes(scope+'felt/limen.js?ui=107'));
+  assert(s.installed.includes(scope+'felt/limen.js?ui=109'));
   assert(s.installed.includes(scope+'felt/home.css?ui=108'));
   assert(s.installed.includes(scope+'felt/connection.js?ui=108'));
-  // A play gesture should fetch the film directly, including WebKit range requests.
+  // Keep range handling for already-open clients on a previous release.
   for (const headers of [new Headers(),new Headers({range:'bytes=0-1'})]) {
     for (const src of ['felt/limen-v2.mp4','felt/limen-v1.mp4']) {
       assert.equal(await s.event('fetch',s.request(src,{mode:'no-cors',headers})),undefined);
@@ -172,4 +172,19 @@ test('uncached offline navigation offers retry and home instead of a blank page'
   const s=setup();s.setNetwork(async()=>{throw new Error('offline');});
   const r=await s.event('fetch',s.request('new-page.html'));
   assert.equal(r.status,503);const body=await r.text();assert.match(body,/重试/);assert.match(body,/返回主页/);
+});
+
+test('the balloon creates real-time graphics and downloads only the instrumental track on tap', async () => {
+  const s = setup();
+  await s.event('install');
+  const script = fs.readFileSync(path.join(root, 'felt/limen.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const route = html.match(/src="\.\/(felt\/limen\.js\?ui=\d+)"/)[1];
+  assert(s.installed.includes(scope + route));
+  assert.match(script, /getContext\('webgl2'/);
+  assert.match(script, /createElement\('canvas'\)/);
+  assert.doesNotMatch(script, /createElement\('video'\)|\.mp4\b|HTMLVideoElement/);
+  assert.match(script, /fetch\('\.\/felt\/limen-score\.m4a'/);
+  assert(fs.statSync(path.join(root, 'felt/limen-score.m4a')).size < 1000000);
+  assert(!s.installed.some(url => url.includes('limen-score')));
 });
