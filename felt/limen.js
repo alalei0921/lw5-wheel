@@ -47,7 +47,7 @@
       position:fixed;inset:0 auto auto 0;margin:0;border:0;background:#000;
       box-sizing:border-box;padding:var(--inset) var(--right) var(--base) var(--left);
       width:100%;height:100%;max-width:none;max-height:none;
-      overflow:hidden;overscroll-behavior:none;touch-action:manipulation;user-select:none
+      overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none
     }
     #limenFilm::backdrop{background:#000}
     #limenFilm canvas{
@@ -122,6 +122,7 @@
       const turn = width / height <= .75
       const vw = Math.min(turn ? height : width, (turn ? width : height) * ratio)
       const vh = vw / ratio
+      playback.steering.layout(turn,vw)
       playback.width = vw * (window.devicePixelRatio || 1)
       current.style.width = vw + 'px'
       current.style.height = vh + 'px'
@@ -148,6 +149,115 @@
     }
   }
 
+  // Only the current playback owns sensor listeners. Keep the attitude in
+  // memory and project the back camera's optical axis onto the initial screen.
+  function steering(s) {
+    const signal=s.events.signal
+    const rad=Math.PI/180
+    const clamp=x=>Math.min(1,Math.max(-1,x))
+    const output=[0,0]
+    let right,up,headingAvailable
+    let dx=0,dy=0,vx=0,vy=0
+    let screenAngle, turned, span, settle=0, last
+    let drag, suppressClick=false
+    function reset(delay=0) {
+      right=up=null
+      dx=dy=0
+      drag=null
+      settle=performance.now()+delay
+    }
+    function layout(rotated,width) {
+      const angle=screen.orientation?.angle ?? window.orientation ?? 0
+      if(turned!==undefined && (turned!==rotated || angle!==screenAngle ||
+          Math.abs(width/span-1)>.24)) reset(220)
+      screenAngle=angle
+      turned=rotated
+      span=width
+    }
+    function orient(e) {
+      if(signal.aborted || document.hidden || performance.now()<settle ||
+          !Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return
+      // W3C intrinsic Z-X'-Y'' rotation. Using a relative basis also covers
+      // 359 -> 0 heading wrap and near-vertical portrait holds.
+      const hasHeading=Number.isFinite(e.alpha)
+      const a=hasHeading?e.alpha*rad:0,b=e.beta*rad,g=e.gamma*rad
+      const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g)
+      if(!right || headingAvailable!==hasHeading) {
+        right=[ca*cg-sa*sb*sg,sa*cg+ca*sb*sg,-cb*sg]
+        up=[-sa*cb,ca*cb,sb]
+        headingAvailable=hasHeading
+        dx=dy=0
+        return
+      }
+      const x=-ca*sg-sa*sb*cg,y=-sa*sg+ca*sb*cg,z=-cb*cg
+      const project=axis=>axis[0]*x+axis[1]*y+axis[2]*z
+      const h=project(right),v=project(up)
+      // Rotate from the natural device frame into the current film frame.
+      const angle=(screenAngle+(turned?90:0))*rad
+      const u=h*Math.cos(angle)-v*Math.sin(angle)
+      const w=h*Math.sin(angle)+v*Math.cos(angle)
+      const len=Math.hypot(u,w)
+      const gain=len>0.009?Math.tanh((len-.009)*4.15)/len:0
+      dx=u*gain
+      dy=w*gain
+    }
+    async function allow() {
+      try {
+        if(!window.isSecureContext || !window.DeviceOrientationEvent) return
+        const sensor=window.DeviceOrientationEvent
+        if(typeof sensor.requestPermission==='function'){
+          s.asking=true
+          // This must execute synchronously in the actual launch gesture.
+          if(await sensor.requestPermission()!=='granted') return
+        }
+        if(signal.aborted) return
+        window.addEventListener('deviceorientation',orient,{passive:true,signal})
+      } catch {
+        // Denial and embedded views without sensors keep the automatic camera.
+      } finally {
+        s.asking=false
+      }
+    }
+    document.addEventListener('visibilitychange',()=>reset(),{signal})
+    window.addEventListener('orientationchange',()=>reset(240),{signal})
+    screen.orientation?.addEventListener?.('change',()=>reset(240),{signal})
+
+    // Drag the scene directly on an insecure LAN, desktop or denied sensor.
+    // A drag also works with sensors enabled and blends back on release.
+    film.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary || e.button!==0) return
+      suppressClick=false
+      if(e.target.closest('button')) return
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,x0:output[0],y0:output[1]}
+      film.setPointerCapture?.(e.pointerId)
+    },{signal})
+    film.addEventListener('pointermove',e=>{
+      if(!drag || e.pointerId!==drag.id) return
+      let x=e.clientX-drag.x,y=e.clientY-drag.y
+      if(!suppressClick && Math.hypot(x,y)<7) return
+      suppressClick=true
+      if(turned) [x,y]=[y,-x]
+      const range=Math.max(74,span*.16)
+      drag.targetX=clamp(drag.x0-x/range)
+      drag.targetY=clamp(drag.y0+y/range)
+    },{signal})
+    for(const type of ['pointerup','pointercancel','lostpointercapture']) {
+      film.addEventListener(type,e=>{if(e.pointerId===drag?.id)drag=null},{signal})
+    }
+    function sample(now) {
+      // Two short exponential filters give frame-rate independent damping.
+      const dt=last==null?16:Math.min(60,Math.max(0,now-last))
+      last=now
+      const k=1-Math.exp(-dt/(drag?36:68))
+      vx+=((drag?.targetX??dx)-vx)*k
+      vy+=((drag?.targetY??dy)-vy)*k
+      output[0]+=(vx-output[0])*k
+      output[1]+=(vy-output[1])*k
+      return output
+    }
+    return {layout,allow,sample,ignoreClick:()=>suppressClick}
+  }
+
   // The shader sources are embedded so the same app works on the isolated home LAN.
   function programs() {
     const common = `#version 300 es
@@ -157,6 +267,7 @@ precision highp sampler2D;
 uniform sampler2D noiseMap;
 uniform vec2 size;
 uniform float tFrame;
+uniform vec2 look;
 out vec4 outColor;
 const float PI=3.14159265359, TAU=6.28318530718;
 float sq(float x){return x*x;}
@@ -329,7 +440,7 @@ vec3 skies(vec2 uv, Sun s,float aa,bool reflected){
         if(y<.36){
             for(int j=0;j<3;j++) {
                 float layer=float(j);
-                float xx=uv.x+s.seconds*(.001+layer*.003);
+                float xx=uv.x+.016*look.x*layer*(1.-sm(3.1,4.,s.seconds))+s.seconds*(.001+layer*.003);
                 float w=sm(.2,.98,abs(xx)+.065*layer);
                 float h=ridge(xx*(2.4+layer*.96)+8.*layer+6.,72.34+layer*20.);
                 float high=(.024+.36*w)*(h*.92+.03)-layer*.026;
@@ -392,6 +503,9 @@ vec3 seaScene(vec2 uv,float px,float t){
     float focal=.99+4.33*accel;
     float tilt=.034+.084*sm(-.3,3.12,t)+.155*dive;
     vec2 p=rot(uv,-.009*sin(t*1.45)-accel*.32)/focal+vec2(0,tilt);
+    // Pan the actual view ray. The sea hit and its reflection follow the new eye.
+    vec2 pan=look*(1.-sm(3.1,4.,t));
+    p+=pan*vec2(.159,.079)/focal;
     float aa=px/focal;
     Sun s;
     s.seconds=t;
@@ -403,7 +517,7 @@ vec3 seaScene(vec2 uv,float px,float t){
     if(p.y>=0.)col=skies(p,s,aa,false);
     else{
         vec3 ray=normalize(vec3(p,1));
-        vec3 eye=vec3(.47*t,1.11-.24*sin(t*1.7),t*2.92+accel*18.);
+        vec3 eye=vec3(.47*t+.16*pan.x,1.11-.24*sin(t*1.7),t*2.92+accel*18.);
         float dist=oceanHit(eye,ray,t,aa,1.,.55);
         vec2 coord=eye.xz+ray.xz*dist;
         float fp=aa*dist;
@@ -431,10 +545,14 @@ vec3 seaScene(vec2 uv,float px,float t){
     float collapse=sm(1.52,1.86,u);
     float go=2.48*u+3.15*u*u;
     vec2 center=vec2(.045*sin(4.4*u),.031*sin(5.4*u-.38))*(1.-collapse);
+    // Steering banks the passage and moves the vanishing point, then eases
+    // back to the axis of the next cut.
+    vec2 steer=look*sm(-.4,.03,u)*(1.-collapse);
+    center+=vec2(.207,.139)*steer;
     vec2 p=uv-center;
     float r=max(1.e-5,length(p));
     float z=log(r)-go*.61;
-    float spinAngle=.048*go+.42*sm(-.32,1.66,u)-.35*r;
+    float spinAngle=.048*go+.42*sm(-.32,1.66,u)-.35*r+.095*steer.x*r;
     vec2 dir=rot(p/r,spinAngle);
     float warm=sm(.81,-.16,u)+.17*g((u-1.4)/.31)+.16*dir.x;
     vec3 c=rush(dir,r,px,go,spinAngle,warm);
@@ -591,7 +709,8 @@ vec3 lens(vec2 p,float scale,float px,float inc,float t,float roll){
         float angle=atan(rp*1.61)-(-log(max(1.e-7,1.-q))-.2302*q-.16*q*q);
         vec2 skyD=rot(D,-.62*roll);
         vec3 ray=vec3(skyD*sin(angle),cos(angle));
-        ray.xz=rot(ray.xz,.034*t);
+        ray.xz=rot(ray.xz,.034*t-.094*look.x);
+        ray.yz=rot(ray.yz,.06*look.y);
         vec3 bg=cosmos(ray,px*(1.+.52/max(.12,e)),0.);
         col+=bg*trans*sm(0.,.23,e);
     }
@@ -607,7 +726,12 @@ vec3 holeScene(vec2 uv,float px,float t){
     float roll=-.33+.76*fast+.132*f;
     float inc=.103+.107*fast+.012*f;
     vec2 center=vec2(.057*fast,.014+.074*f);
-    vec2 p=rot(uv-center,roll);
+    // One consistent orbit across the 9 s handoff. Change the lens angle
+    // and background ray, keeping the critical curve in the composition.
+    vec2 orbitView=look*sm(6.,6.6,t)*sm(13.98,13.3,t);
+    inc+=.070*orbitView.y;
+    roll+=.095*orbitView.x;
+    vec2 p=rot(uv-center+orbitView*vec2(.112,.071),roll);
     vec3 col=lens(p,scale,px,inc,dt,roll);
     col*=1.+1.34*exp(-dt*8.);
     return col;
@@ -624,7 +748,12 @@ vec3 diveScene(vec2 uv,float px,float t){
     float roll=-.33+.76*fast+.132*f-1.15*tilt-2.68*push;
     float inc=.103+.107*fast+.012*f+1.20*tilt;
     vec2 center=vec2(.057*fast-.089*sin(tilt*TAU),(.014+.074*f)*(1.-tilt));
-    vec2 p=rot(uv-center,roll);
+    // One consistent orbit across the 9 s handoff. Change the lens angle
+    // and background ray, keeping the critical curve in the composition.
+    vec2 orbitView=look*sm(6.,6.6,t)*sm(13.98,13.3,t);
+    inc+=.070*orbitView.y;
+    roll+=.095*orbitView.x;
+    vec2 p=rot(uv-center+orbitView*vec2(.112,.071),roll);
     vec3 c=lens(p,scale,px,inc,dt,roll);
     float r=length(p);
     float seed=sm(2.47,4.88,s);
@@ -771,9 +900,11 @@ vec3 planetScene(vec2 uv,float px,float t){
     float dt=t-14.;
     float fly=sm(.0,6.8,dt);
     float advance=sm(2.79,6.25,dt);
-    vec2 center=vec2(-.24+.43*fly,-.028-.42*advance);
-    float roll=-.242+.48*sm(0.,5.94,dt);
-    float inc=.285-.487*sm(.2,4.65,dt);
+    // Distinct depths for sky, moons, planet and foreground fragments.
+    vec2 pan=look*vec2(.128,.085);
+    vec2 center=vec2(-.24+.43*fly,-.028-.42*advance)-pan;
+    float roll=-.242+.48*sm(0.,5.94,dt)+.071*look.x;
+    float inc=.285-.487*sm(.2,4.65,dt)+.084*look.y;
     float d=4.6-1.32*fly-1.34*advance;
     float focal=1.33+.43*fly;
     vec3 eye=vec3(0,0,-d);
@@ -781,7 +912,7 @@ vec3 planetScene(vec2 uv,float px,float t){
     vec3 ray=normalize(vec3(p,focal));
     vec3 N=vec3(0,cos(inc),-sin(inc));
     vec3 sun=normalize(vec3(.89,.48,.49-.48*fly));
-    vec2 starfield=rot(uv,-.092*dt)+vec2(.062,-.015)*dt;
+    vec2 starfield=rot(uv+.31*pan,-.092*dt)+vec2(.062,-.015)*dt;
     float minD=length(cross(eye,ray));
     float face=-dot(eye,ray);
     float depth=1.e4;
@@ -790,8 +921,8 @@ vec3 planetScene(vec2 uv,float px,float t){
     vec3 c=vec3(0.);
     if(minD>1.-aa){
         c=jewelStars(starfield,px,t)*.63;
-        c=satellite(uv-vec2(.443-.045*dt,.283-.016*dt),.064+.0031*dt,sun,c,dt,px);
-        c=satellite(uv-vec2(.762-.055*dt,.165-.021*dt),.016+.0007*dt,sun,c,dt,px);
+        c=satellite(uv+.67*pan-vec2(.443-.045*dt,.283-.016*dt),.064+.0031*dt,sun,c,dt,px);
+        c=satellite(uv+.52*pan-vec2(.762-.055*dt,.165-.021*dt),.016+.0007*dt,sun,c,dt,px);
     }
     if(minD<1.+aa){
         float glance=sqrt(saturate(1.-minD*minD));
@@ -817,14 +948,14 @@ vec3 planetScene(vec2 uv,float px,float t){
             c+=vec3(1.,.58,.27)*.084*rings*shadow;
         }
     }
-    return passageIce(c,uv,px,t);
+    return passageIce(c,uv+1.48*pan,px,t);
 }
 `
     const edge = `// 06 · First light skimming the upper cloud deck
 vec3 edgeScene(vec2 uv,float px,float t) {
     float s=t-20.;
     float f=sm(-.15,4.1,s), w=sm(1.66,4.0,s);
-    vec2 p=rot(uv,.36*(1.-.86*f));
+    vec2 p=rot(uv+look*vec2(.143,.096),.36*(1.-.86*f)+.047*look.x);
     float rad=1.83+1.97*f;
     vec2 co=p+vec2(0,rad-.16+.288*f);
     float r=length(co);
@@ -833,8 +964,8 @@ vec3 edgeScene(vec2 uv,float px,float t) {
     float dist=length(p-spot);
     vec3 c=vec3(0.);
     if(h>=0.){
-        c=jewelStars(p+vec2(.34+.058*s,.21-.19*f),px,t)*.56;
-        c=satellite(p-vec2(-.436-.056*s,.479-.21*f),.082,normalize(vec3(.74,-.44,.57)),c,t,px);
+        c=jewelStars(p-.062*look+vec2(.34+.058*s,.21-.19*f),px,t)*.56;
+        c=satellite(p-.032*look-vec2(-.436-.056*s,.479-.21*f),.082,normalize(vec3(.74,-.44,.57)),c,t,px);
     }
     float halo=g((p.x-spot.x)/(.244+.21*w));
     float exposure=sm(.16,3.94,s);
@@ -945,7 +1076,7 @@ vec3 afterlight(vec2 p,vec2 sun,float t,float px,bool reflected){
         vec3 mist=warm+cool+.34*violet;
         for(int j=0;j<3;j++) {
             float layer=float(j);
-            float xx=p.x+.004*t*(1.+layer);
+            float xx=p.x+.014*look.x*layer+.004*t*(1.+layer);
             float w=sm(.2,.98,abs(xx)+.065*layer);
             float h=ridge(xx*(2.4+layer*.96)+8.*layer+6.,72.34+layer*20.);
             float high=(.024+.36*w)*(h*.92+.03)-layer*.026;
@@ -960,11 +1091,12 @@ vec3 afterlight(vec2 p,vec2 sun,float t,float px,bool reflected){
 vec3 homeScene(vec2 uv,float px,float time){
     float t=time-24.;
     float tilt=.144+.033*sm(0.,6.,t);
-    vec2 p=rot(uv,.002*sin(t*.8))+vec2(0,tilt);
+    // A raised camera reveals more of the overhead aurora.
+    vec2 p=rot(uv,.002*sin(t*.8))+vec2(0,tilt)+look*vec2(.15,.124);
     vec2 sun=vec2(.05-.008*t,.044-.0049*t);
     if(p.y>=0.)return afterlight(p,sun,t,px,false);
     vec3 ray=normalize(vec3(p,1));
-    vec3 eye=vec3(3.3-.173*t,1.44-.05*cos(t*1.34),21.8+.76*t);
+    vec3 eye=vec3(3.3-.173*t+.18*look.x,1.44-.05*cos(t*1.34),21.8+.76*t);
     float speed=1.2+t*.43;
     float d=oceanHit(eye,ray,speed,px,.54,.43);
     float fp=px*d;
@@ -1173,7 +1305,7 @@ vec3 homeScene(vec2 uv,float px,float time){
       return p
     }
     const paint=()=>gl.drawArrays(gl.TRIANGLES,0,3)
-    function draw(t,ms=t*1000,w=canvas.width) {
+    function draw(t,ms=t*1000,w=canvas.width,look=[0,0]) {
       const width=Math.min(limit,Math.max(640,Math.round(w/128)*128))
       if(!targets.length || canvas.width!==width) resize(width)
       adapt(ms)
@@ -1183,6 +1315,7 @@ vec3 homeScene(vec2 uv,float px,float time){
       const p=pass(index,scene,rw,rh)
       gl.uniform2f(p.size,rw,rh)
       gl.uniform1f(p.tFrame,t)
+      gl.uniform2f(p.look,look[0],look[1])
       paint()
       const b=pass(7,bx,bx.width,bx.height)
       gl.uniform2f(b.size,rw,rh)
@@ -1211,7 +1344,7 @@ vec3 homeScene(vec2 uv,float px,float time){
         if(!gl.getProgramParameter(p.program,gl.LINK_STATUS))
           throw Error(gl.getShaderInfoLog(p.fs)||gl.getProgramInfoLog(p.program)||'Limen shader link failed')
         gl.useProgram(p.program)
-        for (const name of ['size','tFrame','scale','stepUV','horizontal']) p[name]=gl.getUniformLocation(p.program,name)
+        for (const name of ['size','tFrame','look','scale','stepUV','horizontal']) p[name]=gl.getUniformLocation(p.program,name)
         for (const [name,unit] of [['noiseMap',0],['image',1],['diffusion',2]]) gl.uniform1i(gl.getUniformLocation(p.program,name),unit)
         gl.deleteShader(p.fs)
       }
@@ -1251,42 +1384,44 @@ function lowPower(canvas){
  star=(x,y,r)=>{glow(x,y,r,'#ff913966');glow(x,y,r*.31,'#ffcd7bba');disk(x,y,r*.056,'#fffce6')},
  sat=(x,y,r)=>disk(x,y,r,rad(x-r*.42,y+r*.25,r*1.45,'#040912','#0a1931','#20517b','#bcf6ff')),
  fade=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
- return {dispose(){m.width=0},draw(t){
+ return {dispose(){m.width=0},draw(t,ms,width,look=[0,0]){
+ const [pan,lift]=look
  let seed=712,R=()=>((seed=seed*16807%2147483647)/2147483647),i,j,x,y,r,q
  c.save();c.translate(640,300)
  let end=t>=24,u=end?t-24:t,l=end?86+20*fade(u/6):20+55*fade(t/3),z=end?0:fade(t-3)**4
+ l+=lift*(end?72:43)
  fill(grad(c.createLinearGradient(0,-300,0,l),'#030817',end?'#212653':t<4?'#152749':'#0b1327',end?'#87486e':t<4?'#9cb3d1':'#03050c'))
  if(end)glow(0,l,530,'#ff746d88')
  for(i=0;i<1450;i++){
-  x=(R()*1320+t*2)%1320-660;y=R()*600-300;r=R()**6*1.9+.55
+  x=(R()*1320+t*2+1320-26*pan)%1320-660;y=(R()*600+600+16*lift)%600-300;r=R()**6*1.9+.55
   fill(i%4?'#d7ecff99':'#fddba5bd',x,y,r,r)
  }
  if(t<4||end){
-  x=end?30-u*4.8:0
+  x=(end?30-u*4.8:0)-90*pan
   if(end){
    let g=grad(c.createLinearGradient(0,-225,0,7),'#4232da00','#346dba3a','#0ac5bd78','#38ffd000')
    for(j=0;j<2;j++)for(i=-640;i<640;i+=2){
-    c.save();c.globalAlpha=(.54+R()*.46)/(1+j);c.translate(i,l-141-63*S(i*.006+t*.55+3*j)-23*S(i*.012-t*.59)-9*S(i*.034+t))
+    c.save();c.globalAlpha=(.54+R()*.46)/(1+j);c.translate(i,l-141-63*S((i+87*pan)*.006+t*.55+3*j)-23*S(i*.012-t*.59)-9*S(i*.034+t))
     fill(g,0,-225,2,232);c.restore()
    }
    for(let [a,b,d,e,v] of [[-546,334,390,188,(u-.64)/.85],[480,339,-348,139,(u-3.36)/.71]])if(v>0&&v<1){
-    c.save();c.translate(a+d*v,l-b+e*v);c.rotate(Math.atan2(e,d));c.globalAlpha=fade(v*3)*fade((1-v)*3)
+    c.save();c.translate(a+d*v-90*pan,l-b+e*v);c.rotate(Math.atan2(e,d));c.globalAlpha=fade(v*3)*fade((1-v)*3)
     fill(grad(c.createLinearGradient(-124,0,0,0),'#fff0','#fff'),-124,0,124,1.4);glow(0,0,9,'#e0faff');c.restore()
    }
    star(x,l-26+3*u,275)
   }else{
-   r=124+t*11+600*z;y=l-44-115*fade(t/3.2)
+   c.save();c.translate(x,0);r=124+t*11+600*z;y=l-44-115*fade(t/3.2)
    glow(0,y,r*1.8,'#ffb45f');glow(0,y,r*1.35,'#fffccd')
    for(i=0;i<880;i++){
     q=P*(1+i/880);let a=1+.27*R()**2*(.61+.39*S(q*13+t))
     c.beginPath();c.moveTo(r*C(q),y+r*S(q));c.lineTo(r*a*C(q),y+r*a*S(q));c.strokeStyle='#ffd28436';c.stroke()
    }
    disk(0,y,r+2,'#ffecc2');disk(0,y,r,grad(c.createLinearGradient(0,y-r,0,l),'#02040a','#14111a','#564652'))
-   q=1.47-.223*t;x=C(q)*r;star(x,y-S(q)*r,92+109*E(-20*(t-2.5)**2))
+   q=1.47-.223*t;let tip=C(q)*r;star(tip,y-S(q)*r,92+109*E(-20*(t-2.5)**2));c.restore();x+=tip
   }
   for(j=0;j<3;j++){
    c.beginPath();c.moveTo(-640,l)
-   for(i=-640;i<=640;i+=3)c.lineTo(i,l-Math.max(0,A(i)-105)*(.35-.072*j+.053*S(i/41+j)+.022*S(i/13+j)+R()*.023))
+   for(i=-640;i<=640;i+=3)c.lineTo(i,l-Math.max(0,A(i+(80+8*j)*pan)-105)*(.35-.072*j+.053*S((i+90*pan)/41+j)+.022*S(i/13+j)+R()*.023))
    c.lineTo(640,l);c.fillStyle=['#293049','#161b2e','#070b15'][j];c.fill()
   }
   l=Math.round(l);fill('#050915',-640,l);o.drawImage(canvas,0,0)
@@ -1302,7 +1437,7 @@ function lowPower(canvas){
    c.globalAlpha=.41
   }
  }else if(t<6){
-  c.rotate(t*.31)
+  c.translate(124*pan,-84*lift);c.rotate(t*.31+.09*pan)
   for(i=0;i<1250;i++){
    q=R()*6.28;r=48+770*((R()+t*(.6+R()))%1)**2
    c.beginPath();c.moveTo(r*C(q),r*S(q));c.lineTo(r*1.4*C(q+.05),r*1.4*S(q+.05))
@@ -1311,8 +1446,8 @@ function lowPower(canvas){
   glow(0,0,530*fade(t-4.7)+5,'#8fe6ff')
  }else if(t<20){
   let b=t<14,v=t-(b?6:14),f=fade(v/6),d=fade((v-3)/4.5),k=E(-v*1.83)
-  if(!b){sat(266-v*27,-170+10*v,38+2*v);c.translate(-144+258*f,17+252*d)}
-  c.rotate(b?-.31+.76*k-2.2*d:-.24+.48*f)
+  if(!b){sat(266-v*27-46*pan,-170+10*v+33*lift,38+2*v);c.translate(-144+258*f,17+252*d)}
+  c.translate(-72*pan,48*lift);c.rotate(.085*pan);c.rotate(b?-.31+.76*k-2.2*d:-.24+.48*f)
   r=b?134-44*f+77*k+72*d+598*d**5:178+143*f+257*d
   glow(0,0,r*1.98,b?'#ff761b':'#44c4ff')
   if(b){disk(0,0,r,'#fff5cf');disk(0,0,r-2,'#030307')}
@@ -1329,7 +1464,7 @@ function lowPower(canvas){
   }
   if(b)glow(0,0,1+500*fade(t-12.9),'#aeeaff')
  }else{
-  q=fade((t-20)/4);c.rotate(.36-.31*q);sat(-263-130*q,-287+126*q,49)
+  c.translate(-80*pan,57*lift);q=fade((t-20)/4);c.rotate(.36-.31*q);sat(-263-130*q,-287+126*q,49)
   y=-96+173*q;r=1100+1180*q
   disk(0,y+r,r+66,grad(c.createRadialGradient(0,y+r,r,0,y+r,r+66),'#68c2ff','#167cff46','#418ffa00'))
   disk(0,y+r,r+2,'#a2efff');disk(0,y+r,r,grad(c.createLinearGradient(0,y,0,y+180),'#397abb','#0a1e3b','#030816'))
@@ -1399,6 +1534,7 @@ function lowPower(canvas){
     if(playback || document.querySelector('dialog[open],body.tool-active,body.nebula-active')) return
     const s=playback={canvas:document.createElement('canvas'),events:new AbortController(),
       resumeMusic:bgm && !bgm.paused, launched:performance.now(), elapsed:0}
+    s.steering=steering(s)
     if(s.resumeMusic) bgm.pause()
     film.prepend(s.canvas)
     film.classList.add('loading')
@@ -1406,6 +1542,7 @@ function lowPower(canvas){
     s.stopLayout=trackLayout(s.canvas)
     try {history.pushState({...history.state,lw5Film:true},'')} catch {}
     prepareScore(s)
+    s.steering.allow()
 
     function render(now){
       if(playback!==s || document.hidden) return
@@ -1428,7 +1565,7 @@ function lowPower(canvas){
           useCanvas(s)
         }
       }
-      if(!s.ready || (!s.audioReady && now-s.launched<2400)) return
+      if(s.asking || !s.ready || (!s.audioReady && now-s.launched<2400)) return
       if(s.last!=null) s.elapsed+=Math.max(0,now-s.last)*.001
       s.last=now
       if(s.elapsed>=30) return dismiss()
@@ -1445,7 +1582,7 @@ function lowPower(canvas){
       }
       if(s.drawn!=null && now-s.drawn<14) return
       s.drawn=now
-      s.renderer.draw(s.elapsed,now,s.width)
+      s.renderer.draw(s.elapsed,now,s.width,s.steering.sample(now))
       film.classList.remove('loading')
     }
     function tick(now) {
@@ -1469,7 +1606,9 @@ function lowPower(canvas){
     s.frame=requestAnimationFrame(tick)
   }
   launch.addEventListener('click',play)
-  film.addEventListener('click',()=>dismiss())
+  film.addEventListener('click',event=>{
+    if(event.target.closest('button') || !playback?.steering.ignoreClick()) dismiss()
+  })
   film.addEventListener('cancel',event=>{event.preventDefault();dismiss()})
   window.addEventListener('popstate',()=>dismiss(true))
   window.addEventListener('pagehide',()=>dismiss(true))
