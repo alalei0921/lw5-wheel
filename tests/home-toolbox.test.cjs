@@ -1,6 +1,6 @@
 const {test}=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs/promises'), path=require('node:path'), http=require('node:http');
 const {chromium}=require('playwright');
-test('five tools in one animated folder, original navigation and responsive direct shortcuts',async()=>{
+test('toolbox groups the elevator with existing tools while the studio stays on the home screen',async()=>{
  const root=path.resolve(__dirname,'..');
  const server=http.createServer(async(req,res)=>{let p=new URL(req.url,'http://localhost').pathname.slice(1); if(!p||p.endsWith('/'))p+='index.html';try{const f=path.join(root,p), body=await fs.readFile(f);res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.webp':'image/webp'})[path.extname(f)]||'application/octet-stream');res.end(body);}catch{res.writeHead(404);res.end();}});
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -14,8 +14,10 @@ test('five tools in one animated folder, original navigation and responsive dire
   const p=await c.newPage(), launch=p.locator('#toolboxLaunch'), box=p.locator('#toolboxDialog');
   await p.goto(base);
   assert(await box.isHidden());
-  for(const x of ['#drawdownOpen','#dogCalendarLaunch','#lightsOnLaunch','#houseLaunch','#elevatorLaunch','#sleepLaunch','#shadeUp','#shadeDown']) assert(await p.locator(x).isVisible(),x);
+  for(const x of ['#drawdownOpen','#dogCalendarLaunch','#lightsOnLaunch','#houseLaunch','#studioLaunch','#sleepLaunch','#shadeUp','#shadeDown']) assert(await p.locator(x).isVisible(),x);
   assert.equal(await p.locator('main [data-tool]').count(),0);
+  assert.equal(await p.locator('#elevatorLaunch').count(),1);
+  assert(await p.locator('#elevatorLaunch').isHidden());
   await p.locator('#houseLaunch').click();
   for(const x of ['a[href*="hyperion"]','a[href*="aurora"]','a[href*="chione"]','a[href*="panel-mute"]']) assert(await p.locator('#devices').locator(x).isVisible(),x);
   await p.locator('#houseDialog .felt-close').click();
@@ -27,6 +29,10 @@ test('five tools in one animated folder, original navigation and responsive dire
   await launch.click();
   assert.deepEqual(await box.locator('[data-tool]').evaluateAll(x=>x.map(e=>e.dataset.tool)),['wheel','stock','conflict','islands','travel']);
   assert(await box.locator('#supplementLaunch').isVisible());
+  const lift=box.locator('.toolbox-grid > button#elevatorLaunch:last-child');
+  assert(await lift.isVisible());
+  assert.equal((await lift.textContent()).trim(),'叫电梯');
+  assert.equal(await lift.getAttribute('aria-controls'),'elevatorDialog');
   assert.equal(await launch.getAttribute('aria-expanded'),'true');
   if(width===390){
    assert(await box.evaluate(el=>el.getAnimations().some(a=>a.effect?.getKeyframes()[0]?.transform?.includes('scale'))));

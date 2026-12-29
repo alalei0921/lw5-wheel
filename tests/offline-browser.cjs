@@ -48,7 +48,10 @@ test('installed PWA opens cached modules offline and preserves local data',async
     await page.locator('#supplementRows [role=switch]').first().click();
     assert.equal(await page.locator('#supplementRows [role=switch]').first().getAttribute('aria-checked'),'false');
     await page.locator('#supplementClose').click();
-    await page.locator('#elevatorLaunch').click();
+    assert(await page.locator('#studioLaunch').isVisible());
+    await page.locator('#toolboxLaunch').click();
+    await page.locator('#toolboxDialog #elevatorLaunch').click();
+    assert(await page.locator('#toolboxDialog').isHidden());
     await page.locator('.elevator-sheet[data-state="preview"]').waitFor();
     assert.match(await page.locator('#elevatorDetail').innerText(),/不会呼叫/);
     assert.equal(await page.evaluate(()=>localStorage.getItem('ux-offline-check')),'preserved');

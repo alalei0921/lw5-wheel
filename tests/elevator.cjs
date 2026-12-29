@@ -59,7 +59,13 @@ async function setup(options = {}) {
   await page.waitForFunction(() => !!window.LW5_ELEVATOR_CONFIG);
   return {context,page,requests,errors,handoffs,pings};
 }
-async function open(page) { await page.locator('#elevatorLaunch').click(); }
+async function open(page) {
+  const inToolbox = await page.locator('#toolboxDialog #elevatorLaunch').count();
+  if (inToolbox && await page.locator('#toolboxDialog').isHidden()) {
+    await page.locator('#toolboxLaunch').click();
+  }
+  await page.locator('#elevatorLaunch').click();
+}
 async function state(page, value) {
   const reasons = {not_configured:'呼梯通道尚未连接', unavailable:'暂时无法连接', panel_disconnected:'中控暂未连接', panel_unverified:'已连上家里的中控', unsupported:'暂时无法呼叫'};
   if (reasons[value]) {
@@ -79,11 +85,12 @@ const reply = (status, extra = {}) => async (route, url, input) => {
 test('unconfigured direct adapter makes zero API requests', async () => {
   const s = await setup({disabled:true});
   await open(s.page); await state(s.page, 'not_configured');
+  assert(await s.page.locator('#toolboxDialog').isHidden());
   assert.equal(s.requests.length, 0);
   assert.match(await s.page.locator('#elevatorDetail').innerText(), /不会呼叫/);
   assert.match(await s.page.locator('#elevatorSimulation').innerText(), /动画预览/);
   await s.page.locator('#elevatorClose').click();
-  assert.equal(await s.page.evaluate(() => document.activeElement.id), 'elevatorLaunch');
+  await s.page.locator('#toolboxLaunch:focus').waitFor({timeout:3000});
   await finish(s);
 });
 

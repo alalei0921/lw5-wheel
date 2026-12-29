@@ -1,4 +1,4 @@
-const CACHE = 'lw5-home-v111-limen-view';
+const CACHE = 'lw5-home-v112-studio';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',
@@ -10,7 +10,7 @@ const ASSETS = [
   './felt/direct.js?ui=107',
   './felt/shades.js?ui=99',
   './felt/balloon.webp',
-  './felt/home.css?ui=108',
+  './felt/home.css?ui=112',
   './felt/sleep.js',
   './felt/air.webp',
   './felt/conflict.webp',
@@ -23,6 +23,7 @@ const ASSETS = [
   './felt/kiss.webp',
   './felt/lamp.webp',
   './felt/lift.webp',
+  './felt/studio.svg',
   './felt/light.webp',
   './felt/market.webp',
   './felt/moon.webp',

@@ -930,7 +930,7 @@
   <script defer src="./shared/elevator-v1.js?ui=98"></script>
   <script defer src="./shared/particle-light-v1.js"></script>
   <script defer src="./shared/scene-depth-v1.js"></script>
-  <link rel="stylesheet" href="./felt/home.css?ui=108">
+  <link rel="stylesheet" href="./felt/home.css?ui=112">
   <script defer src="./felt/home.js?ui=99"></script>
   <script defer src="./felt/limen.js?ui=111"></script>
   <script defer src="./felt/sleep.js"></script>
@@ -966,6 +966,9 @@
       <a class="toolbox-item aqua" id="islandsOpen" data-tool="islands" href="./islands/"><img src="./felt/islands.webp" alt="" loading="lazy"><b>海岛手记</b></a>
       <button class="toolbox-item peach" type="button" data-tool="travel" data-go="travel" aria-label="打开旅行备忘录"><img src="./felt/travel.webp" alt=""><b>去玩咯</b></button>
       <button class="toolbox-item mint" type="button" data-go="supplement" id="supplementLaunch" aria-label="打开每日补剂打卡" aria-haspopup="dialog" aria-controls="supplementDialog"><img src="./felt/supplement.webp" alt=""><b>补剂打卡</b></button>
+      <button class="toolbox-item peach" id="elevatorLaunch" type="button" aria-label="叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog">
+        <img src="./felt/lift.webp" alt=""><b>叫电梯</b>
+      </button>
     </div>
     <div class="keepsakes">
       <button type="button" id="startOrbit"><svg class="i"><use href="#i-orbit"/></svg>旋转星云</button>
@@ -1114,9 +1117,9 @@
       <button class="quick-btn green" id="shadeDown" type="button" aria-haspopup="dialog" aria-controls="shadeDialog" aria-label="客厅和主卧遮阳帘降下">
         <span><img src="./felt/curtain.webp" alt=""><svg class="i" viewBox="0 0 24 24"><path d="M5 12l7 7 7-7M12 18V5"/></svg></span><strong>遮阳帘降下</strong>
       </button>
-      <button class="quick-btn peach" id="elevatorLaunch" type="button" aria-label="叫电梯到 11 楼" aria-haspopup="dialog" aria-controls="elevatorDialog">
-        <span><img src="./felt/lift.webp" alt=""></span><strong>叫电梯</strong>
-      </button>
+      <a class="quick-btn peach" id="studioLaunch" href="https://pocket-studio-g72q9.alalei.chatgpt.site/" target="_top" referrerpolicy="no-referrer" rel="noreferrer" aria-label="打开工作台">
+        <span><img src="./felt/studio.svg" alt=""></span><strong>工作台</strong>
+      </a>
     </nav>
     <nav id="living" aria-label="日常工具">
       <a class="entry" id="dogCalendarLaunch" data-go="dog" href="./dog-calendar/?v=87" aria-label="打开狗狗日历"><span class="dog-default" aria-hidden="true"></span><img hidden alt=""><span class="dog-refresh-badge" aria-hidden="true" hidden>…</span><span>狗狗日历</span></a>
@@ -1801,7 +1804,10 @@
         toolboxLaunch.setAttribute('aria-expanded','false');
         toolboxDialog.close();
       }
-      for (const id of ['supplementLaunch','theme','startOrbit']) {
+      document.getElementById('elevatorDialog').addEventListener('close', () => {
+        if (!document.querySelector('dialog[open]')) toolboxLaunch.focus({preventScroll:true});
+      });
+      for (const id of ['supplementLaunch','theme','startOrbit','elevatorLaunch']) {
         document.getElementById(id).addEventListener('click', () => closeToolbox(false), {capture:true});
       }
       document.getElementById('toolboxClose').addEventListener('click', () => closeToolbox());

@@ -63,14 +63,18 @@ test('five actions, status, house, tools and update stay on screen when folded o
   assert.equal((await p.locator('h1').textContent()).trim(), 'Lw&5之家');
   assert.equal(await p.locator('#shortcuts,#shortcutSheet').count(),0);
   assert.equal(await p.locator('header #updateBtn').count(),1);
-  assert.deepEqual(await p.locator('.quick button').allTextContents().then(all=>all.map(t=>t.trim())),['全屋开灯','睡觉','遮阳帘升起','遮阳帘降下','叫电梯']);
+  assert.deepEqual(await p.locator('.quick .quick-btn').allTextContents().then(all=>all.map(t=>t.trim())),['全屋开灯','睡觉','遮阳帘升起','遮阳帘降下','工作台']);
+  const studio = p.locator('main .quick a#studioLaunch.quick-btn[target="_top"]');
+  assert.equal(await studio.count(), 1);
+  assert.equal(await studio.locator('img').getAttribute('src'), './felt/studio.svg');
+  assert(await studio.evaluate(a => ['http:', 'https:'].includes(a.protocol) && a.origin !== location.origin));
   for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[650,850],[716,784],[805,715],[700,700],[1024,768],[568,320],[844,390],[932,430],[1440,900]]){
     await p.setViewportSize({width,height});
     const problems=await p.evaluate(async()=>{
       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
       const missing=[];
       if(document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight)missing.push(['overflow',innerWidth,innerHeight,document.documentElement.scrollWidth,document.documentElement.scrollHeight]);
-      for(const id of ['lightsOnLaunch','sleepLaunch','shadeUp','shadeDown','elevatorLaunch','homeConnection','updateBtn','dogCalendarLaunch','toolboxLaunch','drawdownOpen','houseLaunch','sunPress','sceneTime']){
+      for(const id of ['lightsOnLaunch','sleepLaunch','shadeUp','shadeDown','studioLaunch','homeConnection','updateBtn','dogCalendarLaunch','toolboxLaunch','drawdownOpen','houseLaunch','sunPress','sceneTime']){
         const el=document.getElementById(id),r=el.getBoundingClientRect();
         if(r.width<22||r.height<16||r.right>innerWidth+1||r.bottom>innerHeight+1||r.x<0||r.y<0||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))missing.push(id);
       }
@@ -94,7 +98,7 @@ test('house and toolbox preserve the original controls, tools and scenes', () =>
   await opener.click();
   assert(await sheet.isVisible());
   assert.equal(await sheet.locator('a[href="./smart-home/lights-demo.html"]').count(),1);
-  for(const selector of ['#supplementLaunch','[data-tool=travel]','[data-tool=wheel]','[data-tool=stock]','[data-tool=conflict]','[data-tool=islands]','#theme','#musicBtn','#startOrbit']) {
+  for(const selector of ['#supplementLaunch','.toolbox-grid > #elevatorLaunch:last-child','[data-tool=travel]','[data-tool=wheel]','[data-tool=stock]','[data-tool=conflict]','[data-tool=islands]','#theme','#musicBtn','#startOrbit']) {
     assert(await sheet.locator(selector).isVisible(),selector);
   }
   await p.keyboard.press('Escape');

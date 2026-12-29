@@ -188,10 +188,10 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
   .quick{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:var(--space)}
   .quick-btn strong{font-size:clamp(12px,min(2.3vw,3.55vh),18px)}
   .phone .quick-btn{gap:clamp(6px,1.45vh,12px)}
-  .phone #elevatorLaunch{grid-column:span 2;flex-direction:row;gap:14px;background:var(--tray);width:95%;margin:auto;height:calc(var(--symbol)*.98)}
-  #elevatorLaunch span{background:none;box-shadow:none;width:calc(var(--symbol)*.87);height:calc(var(--symbol)*.87)}
-  #elevatorLaunch span:before{display:none}
-  #elevatorLaunch img{width:86%;height:86%}
+  .phone #studioLaunch{grid-column:span 2;flex-direction:row;gap:14px;background:var(--tray);width:95%;margin:auto;height:calc(var(--symbol)*.98)}
+  #studioLaunch span{background:none;box-shadow:none;width:calc(var(--symbol)*.87);height:calc(var(--symbol)*.87)}
+  #studioLaunch span:before{display:none}
+  #studioLaunch img{width:86%;height:86%}
   #living{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px dashed var(--edge);padding-top:clamp(8px,2.6vh,22px)}
   .phone #living .entry{flex-direction:column;background:none;height:auto;gap:6px;font-size:clamp(11px,min(1.8vw,3.16vh),15px)}
   .phone #living img,.phone #living .dog-default{width:clamp(25px,8.4vh,51px);height:clamp(25px,8.4vh,51px)}
@@ -200,13 +200,13 @@ body:is(.nebula-active,.tool-active),body:has(dialog[open]){overflow:hidden}
 @media (max-height:350px) and (orientation:landscape){
   .blanket{--space:9px;--symbol:43px}
   .phone #living .entry{font-size:10px}
-  .phone #elevatorLaunch{height:38px}
+  .phone #studioLaunch{height:38px}
 }
 @media (min-aspect-ratio: 5/2) and (min-width:1025px){
   body.felt-home .phone.card{--side:calc(100vw - 130vh)}
   .quick{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .phone #elevatorLaunch{grid-column:auto;flex-direction:column;width:auto;height:auto;background:none;gap:6px}
-  #elevatorLaunch span{width:var(--symbol);height:var(--symbol);background:var(--from)}
+  .phone #studioLaunch{grid-column:auto;flex-direction:column;width:auto;height:auto;background:none;gap:6px}
+  #studioLaunch span{width:var(--symbol);height:var(--symbol);background:var(--from)}
   .quick-btn strong{font-size:clamp(10px,1.33vw,16px)}
 }
 @media(hover:hover){
@@ -248,6 +248,8 @@ body.dusk .phone.card{--sky:#090f46;--zenith:#191344;--paper:#262b45;--tray:#373
 .toolbox-head{align-items:center;margin-bottom:13px;padding-left:5px}
 .toolbox-head #toolboxClose{background:#f2e7d5;border-radius:50%;border:none;width:40px;height:40px;flex:0 0 40px;min-height:40px}
 .toolbox-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.toolbox-grid #elevatorLaunch{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:10px;min-height:54px;padding:6px}
+.toolbox-grid #elevatorLaunch img{width:40px;height:40px}
 .toolbox-item{font-size:clamp(12px,3.5vw,14px)}
 .toolbox-item img{height:clamp(36px,7vh,61px);width:62px;object-fit:contain}
 .keepsakes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:16px;padding-top:13px;border-top:1px dashed #d9cab7}
@@ -266,7 +268,10 @@ body.dusk .phone.card{--sky:#090f46;--zenith:#191344;--paper:#262b45;--tray:#373
 @media(orientation:landscape) and (max-height:520px){
   .felt-home .toolbox-dialog{width:min(660px,calc(100vw - 44px - var(--left) - var(--right)));padding:12px 16px}
   .toolbox-head{margin-bottom:6px}
-  .toolbox-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  .toolbox-grid{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+  .toolbox-grid #elevatorLaunch{grid-column:auto;display:grid;min-height:77px;gap:8px;padding:8px 4px}
+  .toolbox-grid #elevatorLaunch img{width:min(100%,62px);height:clamp(36px,7vh,61px)}
+  .toolbox-grid .toolbox-item img{max-width:100%}
   .toolbox-item{font-size:12px;min-height:77px}
   .keepsakes{grid-template-columns:repeat(4,1fr);padding-top:8px;margin-top:9px}
   .keepsakes :is(a,button){font-size:12px;gap:5px}
@@ -294,7 +299,7 @@ body.dusk .phone.card{--sky:#090f46;--zenith:#191344;--paper:#262b45;--tray:#373
 @media(orientation:landscape) and (max-height:285px) and (max-width:1024px){
   .blanket{padding-block:max(5px,var(--inset)) max(6px,var(--base));gap:4px;--space:5px}
   .phone .quick-btn,.phone #living .entry{gap:3px}
-  .phone #elevatorLaunch{height:32px}
+  .phone #studioLaunch{height:32px}
   #living{padding-top:5px}
 }
 @media(orientation:landscape) and (max-height:510px){
