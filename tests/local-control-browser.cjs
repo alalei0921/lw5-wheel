@@ -6,12 +6,12 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const root = path.resolve(__dirname, '..');
 const origin = 'http://127.0.0.1:4175';
-const knownOrigins = ['192.168.1.105','192.168.1.136','5damidemac-mini.local'].map(host=>'http://'+host+':8788');
+const knownOrigins = ['192.168.1.105','192.168.1.137','5damidemac-mini.local'].map(host=>'http://'+host+':8788');
 let browser;
 test.before(async () => { browser = await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}); });
 test.after(async () => { await browser?.close(); });
 
-async function setup({winner='192.168.1.136',width=390,https=false}={}) {
+async function setup({winner='192.168.1.137',width=390,https=false}={}) {
   const base = https ? 'https://app.example.test' : origin;
   const context = await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
   context.setDefaultTimeout(7000);
@@ -97,7 +97,7 @@ test('all preview pages automatically select the current address and fit a small
     for(const [file,destination] of [['hyperion','/'],['aurora','/aurora'],['chione','/wind'],['panel-mute','/panel-mute']]){
       await s.page.goto(s.base+'/smart-home/'+file+'.html');
       await s.page.waitForFunction(()=>document.querySelector('#localControl').classList.contains('connected'));
-      assert.equal(await s.page.locator('#localControl').getAttribute('href'),'http://192.168.1.136:8788'+destination);
+      assert.equal(await s.page.locator('#localControl').getAttribute('href'),'http://192.168.1.137:8788'+destination);
       await s.page.locator('.local-connection-help summary').click();
       assert(await s.page.locator('.local-connection-help a').nth(1).isVisible());
       assert(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -117,7 +117,7 @@ test('mute entry discovers only the bridge and leaves device state unknown until
     assert.equal(await s.page.getByRole('switch').count(),0);
     assert.equal(new URL(s.page.url()).pathname,'/smart-home/panel-mute.html');
     await s.page.locator('#localControl').click();
-    await s.page.waitForURL('http://192.168.1.136:8788/panel-mute');
+    await s.page.waitForURL('http://192.168.1.137:8788/panel-mute');
     assert.match(await s.page.locator('body').innerText(),/MOCK CONTROLLER/);
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
@@ -130,12 +130,12 @@ test('mute entry keeps a direct local link when HTTPS discovery fails and offlin
     assert.match(await s.page.locator('#deviceState').innerText(),/尚未读取中控状态/);
     await s.context.setOffline(true);
     await s.page.waitForFunction(()=>document.querySelector('#status').textContent.includes('请先连接家庭 Wi-Fi'));
-    assert.equal(await s.page.locator('#localControl').getAttribute('href'),'http://192.168.1.136:8788/panel-mute');
+    assert.equal(await s.page.locator('#localControl').getAttribute('href'),'http://192.168.1.137:8788/panel-mute');
     assert.match(await s.page.locator('#deviceState').innerText(),/尚未读取中控状态/);
     assert(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await s.context.setOffline(false);
     await s.page.locator('#localControl').click();
-    await s.page.waitForURL('http://192.168.1.136:8788/panel-mute');
+    await s.page.waitForURL('http://192.168.1.137:8788/panel-mute');
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
 });
@@ -144,8 +144,8 @@ test('home with an old recent-handoff flag still discovers the new IP, then navi
   try {
     await s.page.addInitScript(()=>localStorage.setItem('lw5_nebula_recent_local_v1',String(Date.now())));
     await s.page.goto(s.base+'/');await s.page.locator('#sunPress').click();
-    await s.page.waitForURL('http://192.168.1.136:8788/sun-mode**');
-    assert(s.calls.includes('192.168.1.136')); assert.match(await s.page.locator('body').innerText(),/MOCK CONTROLLER/);
+    await s.page.waitForURL('http://192.168.1.137:8788/sun-mode**');
+    assert(s.calls.includes('192.168.1.137')); assert.match(await s.page.locator('body').innerText(),/MOCK CONTROLLER/);
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
 });
@@ -154,9 +154,9 @@ test('blocked HTTPS probes show bounded failure and a direct current-IP link',as
   try {
     await s.page.goto(s.base+'/smart-home/aurora.html');
     await s.page.waitForFunction(()=>document.querySelector('#status').textContent.includes('暂未确认'),{},{timeout:6000});
-    assert.equal(await s.page.locator('#localControl').getAttribute('href'),'http://192.168.1.136:8788/aurora');
+    assert.equal(await s.page.locator('#localControl').getAttribute('href'),'http://192.168.1.137:8788/aurora');
     await s.page.locator('#localControl').click();
-    await s.page.waitForURL('http://192.168.1.136:8788/aurora');
+    await s.page.waitForURL('http://192.168.1.137:8788/aurora');
     assert.match(await s.page.locator('body').innerText(),/MOCK CONTROLLER/);
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
@@ -178,7 +178,7 @@ test('home failure offers usable help; repeated resume events do not navigate aw
       await s.page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'home-connection-help-320.png')});
     }
     await s.page.locator('#nebulaOverlay .local-connection-help a').nth(1).click();
-    await s.page.waitForURL('http://192.168.1.136:8788/sun-mode**');
+    await s.page.waitForURL('http://192.168.1.137:8788/sun-mode**');
     assert.deepEqual(s.errors,[]);assert.deepEqual(s.forbidden,[]);
   } finally {await s.context.close();}
 });
@@ -223,7 +223,7 @@ test('a stalled verified handoff only changes the light count on a matching cont
 test('a recent LAN choice stays on the public home until a direct link is tapped',async()=>{
   const s=await setup({https:true,winner:null});
   try {
-    const home='http://192.168.1.136:8788/home/',requests=[];
+    const home='http://192.168.1.137:8788/home/',requests=[];
     await s.context.route(home,route=>{
       const req=route.request();
       requests.push([req.method(),req.url(),req.postData()]);

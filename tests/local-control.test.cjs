@@ -57,8 +57,8 @@ function setup(fetchImpl = () => new Promise(() => {})) {
 }
 
 test('only the identity-checked current address wins when legacy and mDNS fail', async () => {
-  const s = setup(async url => url.includes('.136:') ? valid() : Promise.reject(Error('unreachable')));
-  assert.equal(await s.api.discover(), 'http://192.168.1.136:8788');
+  const s = setup(async url => url.includes('.137:') ? valid() : Promise.reject(Error('unreachable')));
+  assert.equal(await s.api.discover(), 'http://192.168.1.137:8788');
   assert.equal(s.calls.length, 3); assert(s.calls.every(c => c.options.signal.aborted));
 });
 test('the stable local name works after a DHCP change', async () => {
@@ -96,11 +96,11 @@ test('offline and pre-cancelled probes make no requests', async () => {
   assert.equal(await s.api.discover({signal:c.signal}), null); assert.equal(s.calls.length, 0);
 });
 test('home always discovers afresh; unsuccessful navigation recovers a clickable link', async () => {
-  const s = setup(async url => url.includes('.136:') ? valid() : Promise.reject(Error())); s.home();
+  const s = setup(async url => url.includes('.137:') ? valid() : Promise.reject(Error())); s.home();
   await vm.runInContext('connectLocalControl()',s.ctx); assert.equal(s.calls.length,3);
-  await s.tick(80); assert.match(s.navigations[0], /^http:\/\/192\.168\.1\.136:8788\/sun-mode\?/);
+  await s.tick(80); assert.match(s.navigations[0], /^http:\/\/192\.168\.1\.137:8788\/sun-mode\?/);
   await s.tick(6000); assert.equal(s.ctx.nebulaHint.attrs['aria-disabled'], 'false');
-  assert.match(s.ctx.nebulaHint.attrs.href,/\.136:/); assert.match(s.ctx.nebulaHint.textContent,/重新读取/);
+  assert.match(s.ctx.nebulaHint.attrs.href,/\.137:/); assert.match(s.ctx.nebulaHint.textContent,/重新读取/);
 });
 test('navigation exceptions restore the fallback link', async () => {
   const s = setup(async () => valid()); s.home(); s.window.location.assign = () => { throw Error('blocked'); };
@@ -121,14 +121,14 @@ test('preview rejects stale success after a network change and keeps direct IP f
   s.api.bind({link,status,path:'/aurora',onChange:v=>values.push(v)}); await flush();
   s.events.online(); await flush(); resolvers.slice(0,3).forEach(r=>r(valid())); await flush();
   assert(!values.includes(true)); await s.tick(3500);
-  assert.equal(link.href,'http://192.168.1.136:8788/aurora'); assert.match(status.textContent,/暂未确认/);
-  assert(link.help.children.some(e=>e.href==='http://192.168.1.136:8788/aurora'));
+  assert.equal(link.href,'http://192.168.1.137:8788/aurora'); assert.match(status.textContent,/暂未确认/);
+  assert(link.help.children.some(e=>e.href==='http://192.168.1.137:8788/aurora'));
   link.click(); await s.tick(6000); assert.match(status.textContent,/尚未完成/);
 });
 test('explicit help navigation wins over an in-flight home discovery', async () => {
   const resolvers=[]; const s=setup(()=>new Promise(r=>resolvers.push(r))); s.home();
   const pending=vm.runInContext('connectLocalControl()',s.ctx); await flush();
-  const direct=s.ctx.nebulaHint.help.children.find(e=>e.href?.includes('.136:'));
+  const direct=s.ctx.nebulaHint.help.children.find(e=>e.href?.includes('.137:'));
   direct.click(); resolvers.forEach(r=>r(valid())); await pending; await s.tick(7000);
   assert.equal(s.navigations.length,0); assert.equal(s.ctx.nebulaHint.attrs['aria-disabled'],'false');
 });

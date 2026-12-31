@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path')
 const root=path.resolve(__dirname,'..')
 const bridge=fs.readFileSync(path.join(root,'shared/local-control-v1.js'),'utf-8')
 const connection=fs.readFileSync(path.join(root,'felt/connection.js'),'utf-8')
-const allowed=['192.168.1.105','192.168.1.136','5damidemac-mini.local'].map(host=>'http://'+host+':8788')
+const allowed=['192.168.1.105','192.168.1.137','5damidemac-mini.local'].map(host=>'http://'+host+':8788')
 const sleep=fs.readFileSync(path.join(root,'felt/sleep.js'),'utf-8')
 const moon=fs.readFileSync(path.join(root,'felt/moon.webp'))
 const pings=[],cmd=[],reads=[],errors=[]

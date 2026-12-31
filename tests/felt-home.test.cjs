@@ -26,7 +26,7 @@ async function scenario(run, {deviceTime, serverTime, age=0} = {}) {
   const forbidden = [], errors = [];
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
-    if (request.method() === 'GET' && /^http:\/\/(?:192\.168\.1\.(?:105|136)|5damidemac-mini\.local):8788\/api\/ping\?ts=\d+$/.test(url.href)) return route.abort();
+    if (request.method() === 'GET' && /^http:\/\/(?:192\.168\.1\.(?:105|137)|5damidemac-mini\.local):8788\/api\/ping\?ts=\d+$/.test(url.href)) return route.abort();
     if (request.method() !== 'GET' || !url.href.startsWith(base) || url.pathname.includes('/api/')) {
       forbidden.push(request.method() + ' ' + url.pathname);
       return route.abort();

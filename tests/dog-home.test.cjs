@@ -22,7 +22,7 @@ async function scenario(run,{remember=true,initial=state('good'),hold=false,cont
  async function answer(r){if(failure)return r.fulfill({status:failure,contentType:'application/json',body:JSON.stringify({code:failure===401?'42501':'error'})});return r.fulfill({contentType:'application/json',body:JSON.stringify(cloud)});}
  await c.route('**/*',r=>{const q=r.request();if(q.url().startsWith(RPC)){assert(q.url().endsWith('lw5_dog_read'),'home never writes');assert.equal(q.postDataJSON().p_key,KEY);calls.push(q);if(hold){pending.push(r);return;}return answer(r);}if(!q.url().startsWith(base)||q.method()!=='GET'||q.url().includes('/api/')){blocked.push(q.url());return r.abort();}return r.continue();});
  // The homepage checks only the three local identities. Never forward the checks.
- await c.route(/^http:\/\/(?:192\.168\.1\.(?:105|136)|5damidemac-mini\.local):8788\/api\/ping\?ts=\d+$/,r=>{
+ await c.route(/^http:\/\/(?:192\.168\.1\.(?:105|137)|5damidemac-mini\.local):8788\/api\/ping\?ts=\d+$/,r=>{
   const request=r.request();
   if(request.method()!=='GET'||new URL(request.frame().url()).pathname!=='/')return r.fallback();
   assert.equal(request.postData(),null);

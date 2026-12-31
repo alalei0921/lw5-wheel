@@ -18,7 +18,7 @@ async function setup(options = {}) {
   const appOrigin = options.appOrigin || origin;
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
-    if (options.shipping && ['5damidemac-mini.local','192.168.1.136','192.168.1.105'].includes(url.hostname)) {
+    if (options.shipping && ['5damidemac-mini.local','192.168.1.137','192.168.1.105'].includes(url.hostname)) {
       assert.equal(req.method(), 'GET');
       assert.equal(url.port, '8788');
       assert.equal(url.protocol, 'http:');
@@ -111,7 +111,7 @@ test('a verified home connection cannot start the lift until a trusted tap and r
     ? route.fulfill({json:{ok:true,service:'lw5-local-control'},headers:{'Access-Control-Allow-Origin':'*'}}) : route.abort()});
   try {
     await s.page.locator('#homeConnection[data-state="online"]').waitFor({timeout:6000});
-    assert.deepEqual(s.pings.slice().sort(),['http://192.168.1.105:8788','http://192.168.1.136:8788','http://5damidemac-mini.local:8788']);
+    assert.deepEqual(s.pings.slice().sort(),['http://192.168.1.105:8788','http://192.168.1.137:8788','http://5damidemac-mini.local:8788']);
     await s.page.locator('#elevatorLaunch').evaluate(node=>node.click());
     assert(await s.page.locator('#elevatorDialog').isHidden());
     assert.deepEqual(s.requests,[]);assert.deepEqual(s.handoffs,[]);
@@ -134,9 +134,9 @@ test('failed discovery stays in preview until a fresh manual click opens the kno
   const link = s.page.locator('#elevatorHomeLink');
   assert.equal(await link.getAttribute('referrerpolicy'), 'origin');
   await link.click();
-  await s.page.waitForURL('http://192.168.1.136:8788/elevator#*');
+  await s.page.waitForURL('http://192.168.1.137:8788/elevator#*');
   assert.match(new URL(s.page.url()).hash, /^#start=\d{13}-[0-9a-f-]{36}$/);
-  assert.deepEqual(s.handoffs, [{origin:'http://192.168.1.136:8788', referer:appOrigin + '/'}]);
+  assert.deepEqual(s.handoffs, [{origin:'http://192.168.1.137:8788', referer:appOrigin + '/'}]);
   assert.equal(s.requests.length, 0);
   await finish(s);
 });

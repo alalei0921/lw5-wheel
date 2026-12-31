@@ -3,7 +3,7 @@
   'use strict';
   const origins = Object.freeze([
     'http://5damideMac-mini.local:8788',
-    'http://192.168.1.136:8788',
+    'http://192.168.1.137:8788',
     'http://192.168.1.105:8788',
   ]);
   // Direct entry when HTTPS cannot probe: use the last address verified on this Mac.

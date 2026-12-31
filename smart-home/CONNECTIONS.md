@@ -8,7 +8,7 @@ second server or a separate device protocol.
 It checks only these known destinations, concurrently:
 
 - `5damideMac-mini.local:8788` (Mac's configured local hostname)
-- `192.168.1.136:8788` (verified Mac Wi-Fi address on 2026-11-04)
+- `192.168.1.137:8788` (verified Mac Wi-Fi address on 2027-01-01)
 - `192.168.1.105:8788` (previous address)
 
 Discovery uses only `GET /api/ping`, requires HTTP success and the exact payload

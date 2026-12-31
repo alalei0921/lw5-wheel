@@ -1,4 +1,4 @@
-const CACHE = 'lw5-home-v112-studio';
+const CACHE = 'lw5-home-v113-lan';
 const DEMO_PAGE = './smart-home/lights-demo.html';
 const ASSETS = [
   './',

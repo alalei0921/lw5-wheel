@@ -5,13 +5,13 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
-const knownHosts = ['192.168.1.105','192.168.1.136','5damidemac-mini.local'];
+const knownHosts = ['192.168.1.105','192.168.1.137','5damidemac-mini.local'];
 const types = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.json':'application/json'};
 let browser;
 test.before(async () => { browser = await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}); });
 test.after(async () => { await browser?.close(); });
 
-async function setup({https=false,hold=false,winner='192.168.1.136',stay=false,viewport={width:390,height:844}}={}) {
+async function setup({https=false,hold=false,winner='192.168.1.137',stay=false,viewport={width:390,height:844}}={}) {
   const base = https ? 'https://app.example.test' : 'http://127.0.0.1:4175';
   const context = await browser.newContext({viewport,hasTouch:true,isMobile:viewport.width<600,serviceWorkers:'block'});
   context.setDefaultTimeout(8000);
@@ -78,7 +78,7 @@ test('felt warm-up is read-only; a trusted lights tap shares the three pending p
     await s.page.locator('#lightsOnDialog[open]').waitFor();
     assert.equal(await s.page.evaluate(()=>window.__lightsUUIDs.length),1);
     await s.release();
-    await s.page.waitForURL('http://192.168.1.136:8788/lights-on#start=*');
+    await s.page.waitForURL('http://192.168.1.137:8788/lights-on#start=*');
     assert.equal(s.navigations.length,1);
     assert.equal(s.pings.length,3,'a single discovery batch serves warm-up and the tap');
     clean(s);
@@ -117,7 +117,7 @@ test('only a real bulb click creates one fresh ID, discovers with GET, then navi
     await waitFor(()=>s.pings.length===3);
     assert.equal(await s.page.evaluate(()=>window.__lightsUUIDs.length),1);
     await s.release();
-    await s.page.waitForURL('http://192.168.1.136:8788/lights-on#start=*');
+    await s.page.waitForURL('http://192.168.1.137:8788/lights-on#start=*');
     const id=new URLSearchParams(new URL(s.page.url()).hash.slice(1)).get('start');
     assert.match(id,/^\d{13}-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert(Math.abs(Date.now()-Number(id.slice(0,13)))<10000);
@@ -306,7 +306,7 @@ test('a failed optional animation cannot block the existing connection or close 
       await s.page.locator('#lightsOnLaunch').click();
       await waitFor(() => s.pings.length === 6);
       await s.release();
-      await s.page.waitForURL('http://192.168.1.136:8788/lights-on#start=*');
+      await s.page.waitForURL('http://192.168.1.137:8788/lights-on#start=*');
       assert.equal(s.navigations.length, 1);
       clean(s);
     } finally { await s.context.close(); }
